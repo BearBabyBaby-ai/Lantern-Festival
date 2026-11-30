@@ -7,8 +7,8 @@ const A = 'android/app';
 const RES = `${A}/src/main/res`;
 const ICON = '../icons/icon-512.png';
 const MASK = '../icons/icon-maskable-512.png';
-const VERSION_CODE = 2;
-const VERSION_NAME = '1.1.0';
+const VERSION_CODE = 3;
+const VERSION_NAME = '1.1.1';
 const BAR = '#a8231b';
 const BG = '#fff7ec';
 
