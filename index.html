@@ -602,7 +602,7 @@ function buildTemple(r) {
 const mdText = days => dayText(days).replace(/\d{4}\//g, '');
 /* 活動狀態（同熊寶系統、熊熊綜合系統，只看日期不看時間）：
    結束日在今天之前＝已結束（列表不顯示）；今天是活動日＝進行中（有期間寫「進行中・至 MM/DD」）；
-   今天不是活動日就看下一個活動日，14 天內＝即將開始（明天開始／後天開始／N 天後開始） */
+   今天不是活動日就看下一個活動日：明天開始／後天開始／N 天後開始（不限天數） */
 const dayDiff = (a, b) => Math.round((Date.parse(b.replace(/\//g, '-') + 'T00:00:00Z') - Date.parse(a.replace(/\//g, '-') + 'T00:00:00Z')) / 86400000);
 function actStatus(days) {
   const k = taipeiToday();
@@ -611,8 +611,7 @@ function actStatus(days) {
   if (e < k) return { past: true };
   if (days.includes(k)) return { text: s !== e ? `進行中・至 ${e.slice(5)}` : '進行中' };
   const n = days.find(d => d > k), d = dayDiff(k, n);
-  if (d <= 14) return { text: d === 1 ? '明天開始' : d === 2 ? '後天開始' : `${d} 天後開始` };
-  return null;
+  return { text: d === 1 ? '明天開始' : d === 2 ? '後天開始' : `${d} 天後開始` };
 }
 const liveOn = (t, it) => { const st = actStatus(it.days); return st && st.text ? st.text : ''; };
 function routeActs(t, day) {
