@@ -1210,6 +1210,7 @@ function RoutePanel(boxId, opts) {
 }
 
 /* ---------- 首頁：月曆＋路線 ---------- */
+const LANTERN_DAY = '2027/02/20';   /* 元宵節 */
 const ROUTE_LIST = () => ROUTE_ORDER.map(k => ROUTES.find(r => r.key === k)).filter(Boolean);
 const Home = (() => {
   let day = '', month = '';
@@ -1218,7 +1219,8 @@ const Home = (() => {
     const keys = Object.keys(byDay).sort();
     if (!keys.length) return;
     const t = taipeiToday();
-    day = keys.find(k => k >= t) || keys[0];
+    /* 預設停在元宵節當天（還沒過的話），一打開就看得到全部路線；過了才往後找有活動的日子 */
+    day = (LANTERN_DAY >= t && keys.includes(LANTERN_DAY)) ? LANTERN_DAY : (keys.find(k => k >= t) || keys[0]);
     month = day.slice(0, 7);
   }
   function renderCal() {
