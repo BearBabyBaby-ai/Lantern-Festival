@@ -101,6 +101,10 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .stop .txt em .live{display:inline-block;margin-left:6px;font-style:normal;font-weight:800;color:#d32f2f}
 .sheet .nav{height:48px;border:0;border-radius:24px;background:var(--red);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
 .zoom{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;overflow:auto}
+.sheet.act{z-index:1080}
+.sheet .dm{width:100%;height:auto;border-radius:12px;cursor:zoom-in}
+.act-link{cursor:pointer}
+.sheet .fields .act-link{text-decoration:underline;text-decoration-color:#e3c9a8;text-underline-offset:3px}
 .dm-link{color:var(--red);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .zoom img{max-width:100%;max-height:100%;object-fit:contain}
 .zoom .x{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border:0;border-radius:22px;background:#fff;color:var(--ink);display:flex;align-items:center;justify-content:center}
@@ -301,6 +305,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
   <nav class="bnav" id="bNav" aria-label="主選單"></nav>
 </div>
 <div class="sheet" id="sheet" hidden></div>
+<div class="sheet act" id="act" hidden></div>
 <div class="zoom" id="zoom" hidden><img alt=""><button type="button" class="x" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div class="rmap" id="rmap" hidden><div class="bar"><b id="rmapTitle"></b><button type="button" id="rmapClose" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="rmapBox"><div class="g-card" id="gCard" hidden></div></div><div class="g-bar" id="gBar" hidden></div></div>
 
@@ -506,6 +511,13 @@ const LX = (() => {
       break;
     }
     it.name = rest.trim();
+    return titled(it);
+  }
+  /* 活動名稱＝第一個「（。，；：」前面那段；整段文字當說明（點活動才顯示） */
+  function titled(it) {
+    const m = it.name.match(/^(.+?)\s*[（(。，,；;：:]/);
+    it.title = m ? m[1].trim() : it.name;
+    it.desc = it.title === it.name ? '' : it.name;
     return it;
   }
   function parse(content) {
@@ -517,7 +529,7 @@ const LX = (() => {
       /* 句子裡的「、」（前一項是有「，。；」的句子、還沒用「。」結束，這段又沒有自己的日期、時間）：接回前一項，不另外分項 */
       const own = head(cur), last = items[items.length - 1];
       const bare = !own.dates.length && !own.ranges.length && !own.weeks.length && !own.start;
-      if (!buf && i && seps[i - 1] === '、' && last && bare && own.name && /[，。；,;]/.test(last.name) && !/[。！？!?]\s*$/.test(last.name)) { last.name += '、' + own.name; return; }
+      if (!buf && i && seps[i - 1] === '、' && last && bare && own.name && /[，。；,;]/.test(last.name) && !/[。！？!?]\s*$/.test(last.name)) { last.name += '、' + own.name; titled(last); return; }
       if (own.name) { items.push(own); buf = ''; } else buf = cur;
     });
     return items;
@@ -587,8 +599,8 @@ function liveOn(t, it, day) {
 }
 function routeActs(t, day) {
   const gname = g => g.act ? g.unit + '-' + g.act : g.unit;
-  const list = [...t.items.map(it => ({ days: it.days, live: liveOn(t, it, day), label: [LX.dayLabel(it) || mdText(it.days), LX.timeLabel(it), it.gov ? gname(it.gov) : it.name].filter(Boolean).join(' ') })),
-    ...t.govs.filter(g => !g.item).map(g => ({ days: g.days, live: liveOn(t, { days: g.days }, day), label: [mdText(g.days), gname(g)].filter(Boolean).join(' ') }))];
+  const list = [...t.items.map((it, i) => ({ act: 'i' + i, days: it.days, live: liveOn(t, it, day), label: [LX.dayLabel(it) || mdText(it.days), it.gov ? gname(it.gov) : it.title, LX.timeLabel(it)].filter(Boolean).join(' ') })),
+    ...t.govs.map((g, i) => [g, i]).filter(([g]) => !g.item).map(([g, i]) => ({ act: 'g' + i, days: g.days, live: liveOn(t, { days: g.days }, day), label: [mdText(g.days), gname(g)].filter(Boolean).join(' ') }))];
   return list.filter(x => x.days.length).sort((x, y) => x.days[0].localeCompare(y.days[0]) || x.days[x.days.length - 1].localeCompare(y.days[y.days.length - 1]));
 }
 /* 現在（台灣時間）是否在細項的時段內 */
@@ -612,22 +624,22 @@ function templeDmKeys(t) {
 }
 function dmOf(names) { for (const n of names) { const id = DMS[dmNorm(n)]; if (id) return picUrl(id, 2000); } return ''; }
 const govDm = g => g.act ? dmOf([g.act, g.unit + '-' + g.act]) : '';
-const itemDm = (t, it) => it.gov ? govDm(it.gov) : dmOf(templeDmKeys(t).flatMap(k => [k + '-' + it.name, k]));
+const itemDm = (t, it) => it.gov ? govDm(it.gov) : dmOf(templeDmKeys(t).flatMap(k => [k + '-' + it.title, k + '-' + it.name, k]));
 const dmWrap = (text, url) => url ? `<span class="dm-link" data-zoom="${esc(url)}">${text}</span>` : text;
 function govHtml(t) { return `<span class="lx-box">${t.govs.map(g => `<span class="lx-row"><span class="lx">${dmWrap(esc(g.act ? g.unit + '-' + g.act : g.unit), govDm(g))}</span></span>`).join('')}</span>`; }
 /* 活動內容：有日期或時間的一項一行；沒有的排同一行；day＝首頁點的日期 */
 function itemsHtml(t, day) {
   const one = it => {
-    const label = [LX.dayLabel(it) || mdText(it.days), LX.timeLabel(it), it.name].filter(Boolean).join(' ');
+    const label = [LX.dayLabel(it) || mdText(it.days), it.title, LX.timeLabel(it)].filter(Boolean).join(' ');   /* 日期 活動名稱 時間 */
     const off = day && !it.days.includes(day), live = liveOn(t, it, day);
-    return `<span class="lx${off ? ' off' : ''}${live ? ' live' : ''}">${dmWrap(esc(label), itemDm(t, it))}${off ? '<i class="lx-tag gray">非本日</i>' : ''}${live ? '<i class="lx-live">活動進行中</i>' : ''}</span>`;
+    return `<span class="lx act-link${off ? ' off' : ''}${live ? ' live' : ''}" data-act="${esc(t.key)}|i${t.items.indexOf(it)}">${esc(label)}${off ? '<i class="lx-tag gray">非本日</i>' : ''}${live ? '<i class="lx-live">活動進行中</i>' : ''}</span>`;
   };
   const has = it => LX.dayLabel(it) || LX.timeLabel(it) || it.days.length;
   const timed = t.items.filter(has), plain = t.items.filter(it => !has(it));
   return `<span class="lx-box">${timed.map(it => `<span class="lx-row">${one(it)}</span>`).join('')}${plain.length ? `<span class="lx-row lx-inline">${plain.map(one).join('')}</span>` : ''}</span>`;
 }
 function templeFields(t, day) {
-  return [['鄉市／村里', [t.town, t.vil].filter(Boolean).join('／')], ['主祀', t.deity], ['元宵日期', dayText(t.actDays)], ['活動內容', t.items.length ? { html: itemsHtml(t, day) } : ''], ['元宵活動時間', t.time], ['配合單位', t.gov ? { html: govHtml(t) } : ''], ['地址', t.addr], ['廟宇史蹟', t.history], ['傳說', t.legend]].filter(x => x[1]);
+  return [['鄉市／村里', [t.town, t.vil].filter(Boolean).join('／')], ['主祀', t.deity], ['元宵日期', dayText(t.actDays)], ['活動內容', t.items.length ? { html: itemsHtml(t, day) } : ''], ['元宵活動時間', t.items.length && t.items.every(it => it.start) ? '' : t.time], ['配合單位', t.gov ? { html: govHtml(t) } : ''], ['地址', t.addr], ['廟宇史蹟', t.history], ['傳說', t.legend]].filter(x => x[1]);
 }
 
 /* ---------- 詳細資訊 ---------- */
@@ -645,14 +657,41 @@ function openSheet(o, day) {
   $('sheet').hidden = false;
   history.pushState({ v: currentView, layer: 'sheet' }, '');
 }
+/* 活動說明：點活動名稱跳出；有 DM 就圖文一起顯示（點圖放大） */
+function openAct(ref, day, place) {
+  const [key, id] = ref.split('|'), t = TEMPLES[key]; if (!t) return;
+  const gname = g => g.act ? g.unit + '-' + g.act : g.unit;
+  let title, days, time, desc, dm, unit = '';
+  if (id[0] === 'g') { const g = t.govs[+id.slice(1)]; if (!g) return; title = g.act || g.unit; days = g.days; time = t.time; desc = ''; dm = govDm(g); unit = g.unit; }
+  else {
+    const it = t.items[+id.slice(1)]; if (!it) return;
+    title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeLabel(it) || t.time; desc = it.desc; dm = itemDm(t, it); unit = it.gov ? it.gov.unit : '';
+  }
+  const live = days.includes(day || taipeiToday());
+  const fields = [['舉辦地點', place || t.name], ['活動日期', dayText(days)], ['活動時間', time], ['配合單位', unit], ['活動說明', desc]].filter(x => x[1]);
+  $('act').innerHTML = `<div class="box" role="dialog" aria-label="活動說明">
+    <div class="hd"><b>${esc(title)}</b>${live ? '<i class="lx-live">活動進行中</i>' : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>
+    ${dm ? `<img class="dm" src="${esc(dm)}" data-zoom="${esc(dm)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+    <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${esc(v)}</b></div>`).join('')}</div>
+  </div>`;
+  $('act').hidden = false;
+  history.pushState({ v: currentView, layer: 'act' }, '');
+}
+$('act').addEventListener('click', e => {
+  const z = e.target.closest('[data-zoom]');
+  if (z) { $('zoom').querySelector('img').src = z.dataset.zoom; $('zoom').hidden = false; history.pushState({ v: currentView, layer: 'zoom' }, ''); return; }
+  if (e.target === $('act') || e.target.closest('.x')) history.back();
+});
 function closeLayers() {
   let closed = false;
-  /* 一次只關最上層：DM 放大 → 詳細資訊 → 路線地圖 */
-  const id = ['zoom', 'sheet', 'rmap'].find(k => !$(k).hidden);
+  /* 一次只關最上層：DM 放大 → 活動說明 → 詳細資訊 → 路線地圖 */
+  const id = ['zoom', 'act', 'sheet', 'rmap'].find(k => !$(k).hidden);
   if (id) { $(id).hidden = true; closed = true; if (id === 'rmap') Guide.stop(); }
   return closed;
 }
 $('sheet').addEventListener('click', e => {
+  const ac = e.target.closest('[data-act]');
+  if (ac) return openAct(ac.dataset.act, Home.day(), ($('sheet').querySelector('.hd b') || {}).textContent);
   const z = e.target.closest('[data-zoom]');
   if (z) { $('zoom').querySelector('img').src = z.dataset.zoom; $('zoom').hidden = false; history.pushState({ v: currentView, layer: 'zoom' }, ''); return; }
   if (e.target === $('sheet') || e.target.closest('.x')) history.back();
@@ -1183,7 +1222,7 @@ function RoutePanel(boxId, opts) {
       const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
       const sub = t ? [[t.town, t.vil].filter(Boolean).join('／'), t.deity ? '主祀 ' + t.deity : ''].filter(Boolean).join('・') : '';
       const pic = t ? t.pic : stopView(s).pic;
-      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em>${esc(x.label)}${x.live ? '<i class="live">活動進行中</i>' : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
+      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em class="act-link" data-act="${esc(t.key)}|${x.act}">${esc(x.label)}${x.live ? '<i class="live">活動進行中</i>' : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
     }).join('')}</div>`).join('');
     box.style.setProperty('--rc', r.color);
     box.innerHTML = `<div class="rsel-row"><label for="${sel}">元宵路線</label><select id="${sel}" data-rsel>${list.map(x => `<option value="${x.r.key}"${x.r.key === route ? ' selected' : ''}>${esc(x.r.name)}（${x.n} 間活動廟宇）</option>`).join('')}</select></div>
@@ -1194,7 +1233,9 @@ function RoutePanel(boxId, opts) {
   }
   box.addEventListener('change', e => { if (e.target.matches('[data-rsel]')) { route = e.target.value; render(); } });
   box.addEventListener('click', e => {
-    const day = opts.day(), st = e.target.closest('.stop');
+    const day = opts.day(), ac = e.target.closest('[data-act]');
+    if (ac) { const st = ac.closest('.stop'); return openAct(ac.dataset.act, day, st && st.dataset.stop); }
+    const st = e.target.closest('.stop');
     if (st) {
       const t = st.dataset.t && TEMPLES[st.dataset.t];
       if (t) return openSheet(Object.assign({}, t, { name: st.dataset.stop }), day);
