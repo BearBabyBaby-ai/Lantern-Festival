@@ -328,8 +328,6 @@ const GIDS = { food: '1582663006', spot: '2085392869', temple: '2137991614', tid
 const SHEET_NAMES = { food: '美食清單', spot: '景點', temple: '廟宇' };
 /* 配合單位只寫單位名稱時，對應的活動 */
 const GOV_ACT = { '文化局': '2027超級龜龜' };
-/* 政府單位活動自己的日期、時段（活動內容沒另外寫才用）：2027超級龜龜＝元宵節當天 08:00-21:30 */
-const GOV_WHEN = { '2027超級龜龜': { days: ['2027/02/20'], start: '08:00', end: '21:30' } };
 const IC = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   map: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
@@ -565,27 +563,33 @@ function buildTemple(r) {
     const d = LX.ownDays(it) || (base.length ? base : days);
     it.days = it.weeks.length ? d.filter(k => it.weeks.includes(LX.wdOf(k))) : d;
   });
-  /* 政府單位活動沒另外寫日期、時間：照它自己的日期、時段 */
-  items.forEach(it => {
-    const w = GOV_WHEN[it.name];
-    if (!w) return;
-    if (!LX.ownDays(it)) it.days = w.days.slice();
-    if (!it.start) { it.start = w.start; it.end = w.end; }
+  /* 配合單位：「單位-活動」，兩個以上用「、」隔開 */
+  /* 政府活動：讀「政府活動名稱／日期範圍／時間／內容」四欄；沒填才照活動內容裡的那一項、元宵活動日期範圍 */
+  const gName = clean(r['政府活動名稱']), gDays = datesOf(LX.norm(r['政府活動日期範圍'])), gDesc = clean(r['政府活動內容']);
+  const gT = (LX.norm(r['政府活動時間']).match(/\d{1,2}:\d{2}/g) || []).map(x => x.padStart(5, '0'));
+  const govs = clean(r['參加政府單位活動(澎管處、文化局)']).split(/[、,，|｜│]/).map(x => x.trim()).filter(Boolean).map(x => {
+    const m = x.match(/^([^-－]+)[-－](.+)$/);
+    return m ? { unit: m[1].trim(), act: m[2].trim() } : { unit: x, act: gName || GOV_ACT[x] || '' };
+  });
+  govs.forEach(g => {
+    let it = g.act && items.find(i => i.name === g.act);
+    const own = g.act === gName;   /* 這個活動有填政府活動欄位 */
+    if (!it && own) {   /* 活動內容沒寫這項：用政府活動欄位補一項，顯示方式一樣 */
+      it = { name: g.act, title: g.act, desc: '', dates: [], ranges: [], weeks: [], start: '', end: '', days: base.length ? base : days };
+      items.push(it);
+    }
+    if (it && own) {
+      if (gDays.length) it.days = gDays;
+      if (gT.length) { it.start = gT[0]; it.end = gT[1] || ''; }
+      if (gDesc) it.desc = gDesc;
+    }
+    g.days = it ? it.days : (base.length ? base : days);
+    if (it) { it.gov = g; g.item = it; }   /* 活動內容照列，配合單位另外顯示 */
   });
   /* 依日期時間排序：開始日 → 開始時間 → 結束日 */
   const sortKey = it => { const d = it.days; return [d[0] || '', it.start || '', d[d.length - 1] || '']; };
   items.forEach((it, i) => { it._i = i; });
-  items.sort((a, b) => { const x = sortKey(a), y = sortKey(b); for (let k = 0; k < 3; k++) if (x[k] !== y[k]) return x[k] < y[k] ? -1 : 1; return a._i - b._i; });
-  /* 配合單位：「單位-活動」，兩個以上用「、」隔開；活動內容裡屬於配合單位的活動，移到配合單位後面 */
-  const govs = clean(r['參加政府單位活動(澎管處、文化局)']).split(/[、,，|｜│]/).map(x => x.trim()).filter(Boolean).map(x => {
-    const m = x.match(/^([^-－]+)[-－](.+)$/);
-    return m ? { unit: m[1].trim(), act: m[2].trim() } : { unit: x, act: GOV_ACT[x] || '' };
-  });
-  govs.forEach(g => {
-    const it = g.act && items.find(i => i.name === g.act), w = GOV_WHEN[g.act];
-    g.days = it ? it.days : (w ? w.days.slice() : (base.length ? base : days));
-    if (it) { it.gov = g; g.item = it; }   /* 活動內容照列，配合單位另外顯示 */
-  });
+  items.sort((x0, y0) => { const x = sortKey(x0), y = sortKey(y0); for (let k = 0; k < 3; k++) if (x[k] !== y[k]) return x[k] < y[k] ? -1 : 1; return x0._i - y0._i; });
   const gov = govs.map(g => g.act ? g.unit + '-' + g.act : g.unit).join('、');
   /* 實際有活動的日子：各細項＋配合單位活動的日子合起來（沒有細項就用整體期間） */
   const actDays = [...new Set([...items.flatMap(it => it.days), ...govs.flatMap(g => g.days)])].sort();
