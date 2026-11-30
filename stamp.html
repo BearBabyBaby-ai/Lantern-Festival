@@ -193,17 +193,12 @@ function lxText(o){
   const yr = v => { const m = v.match(/^(\d{3,4})\/(\d{1,2})\/(\d{1,2})$/); if(!m) return v; let y=+m[1]; if(y<1911) y+=1911; return y+"/"+m[2].padStart(2,"0")+"/"+m[3].padStart(2,"0"); };
   const DATE = /(\d{3,4}\/\d{1,2}\/\d{1,2})/g;
   const headRe = /^\s*((?:\d{3,4}\/\d{1,2}\/\d{1,2}\s*(?:(?:-|－|至|到)\s*\d{3,4}\/\d{1,2}\/\d{1,2})?\s*、?\s*)*)((?:週[一二三四五六日](?:、週[一二三四五六日])*\s*)?)((?:\d{1,2}[:：]\d{2}(?:\s*[-－]\s*\d{1,2}[:：]\d{2})?)?)\s*(.*)$/;
-  /* 政府活動四欄（兩個以上單位用「｜」隔開，順序同參加政府單位活動）：併成活動內容的一項「日期 時間 名稱」，配合單位寫成「單位-活動名稱」 */
-  const gsp = k => String(o[k]||"").split(/[｜|│]/).map(x=>x.trim());
-  const gN = gsp("政府活動名稱"), gD = gsp("政府活動日期範圍"), gT = gsp("政府活動時間");
-  const gUnits = String(o["參加政府單位活動(澎管處、文化局)"]||"").split(/[、,，|｜│]/).map(x=>x.trim()).filter(Boolean);
-  const gItems = gUnits.map((x,i) => (!/[-－]/.test(x) && gN[i]) ? [gD[i], gT[i], gN[i]].filter(Boolean).join(" ") : "");
-  const parts = [...String(o["元宵活動內容"]||"").split(/[、|｜│]/), ...gItems].map(x=>x.trim()).filter(Boolean);
+  const parts = String(o["元宵活動內容"]||"").split(/[、|｜│]/).map(x=>x.trim()).filter(Boolean);
   const items = []; let buf = "";
   parts.forEach(p => { const cur = buf ? buf+"、"+p : p; const m = cur.match(headRe); if (m && m[4].trim()) { items.push(cur); buf = ""; } else buf = cur; });
   if (buf) items.push(buf);
   const base = (String(o["元宵活動日期範圍(YYYY/MM/DD-YYYY/MM/DD)"]||"").match(DATE)||[]).map(yr).sort();
-  const govs = String(o["參加政府單位活動(澎管處、文化局)"]||"").split(/[、,，|｜│]/).map(x=>x.trim()).filter(Boolean).map((x,i) => { const m = x.match(/^([^-－]+)[-－](.+)$/); if (m) return m[1].trim()+"-"+m[2].trim(); if (gN[i]) return x+"-"+gN[i]; return GOV_ACT[x] ? x+"-"+GOV_ACT[x] : x; });
+  const govs = String(o["參加政府單位活動(澎管處、文化局)"]||"").split(/[、,，|｜│]/).map(x=>x.trim()).filter(Boolean).map(x => { const m = x.match(/^([^-－]+)[-－](.+)$/); return m ? m[1].trim()+"-"+m[2].trim() : (GOV_ACT[x] ? x+"-"+GOV_ACT[x] : x); });
   const govActs = govs.map(g => g.split("-").slice(1).join("-")).filter(Boolean);
   const rows = items.map((it,i) => { const m = it.match(headRe); const ds = (m[1].match(DATE)||[]).map(yr).sort(); const tm = (m[3]||"").replace(/：/g,":");
     const own = m[1].trim().replace(/\d{3,4}\//g,"").replace(/\s+/g,""), bl = base.length ? (base[0]===base[base.length-1] ? base[0].slice(5) : base[0].slice(5)+"-"+base[base.length-1].slice(5)) : "";
