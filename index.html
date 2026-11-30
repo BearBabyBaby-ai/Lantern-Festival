@@ -691,14 +691,14 @@ function openAct(ref, day, place) {
     const it = t.items[+id.slice(1)]; if (!it) return;
     title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeOf(it, t.time); desc = it.desc; dm = itemDm(t, it);
     unit = it.gov ? it.gov.unit : '';
-    /* 廟方活動（元宵活動內容有資料）：說明最後加註 */
-    if (!it.gov && t.content) desc = [desc || it.name, '(以廟方實際提供資訊為準)'].join('‧');
+    /* 廟方活動（元宵活動內容有資料）：說明每個「。」斷行，最後加註 */
+    if (!it.gov && t.content) desc = { html: [...esc(desc || it.name).split(/(?<=。)/).map(x => x.trim()).filter(Boolean), '(以廟方實際提供資訊為準)'].join('<br>') };
   }
   const live = (actStatus(days) || {}).text || '';
   const fields = [['舉辦地點', place || t.name], ['活動日期', dayText(days)], ['活動時間', time], ['配合單位', unit], ['活動說明', desc]].filter(x => x[1]);
   $('act').innerHTML = `<div class="box" role="dialog" aria-label="活動說明">
     <div class="hd"><b>${esc(title)}</b>${live ? `<i class="lx-live">${esc(live)}</i>` : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>
-    <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${k === '活動說明' ? esc(v).replace(/。/g, '。‧').split('‧').map(x => x.trim()).filter(Boolean).join('<br>') : esc(v)}</b></div>`).join('')}</div>
+    <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v && v.html ? v.html : esc(v)}</b></div>`).join('')}</div>
     ${dm ? `<img class="dm" src="${esc(dm)}" data-zoom="${esc(dm)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
   </div>`;
   $('act').hidden = false;
