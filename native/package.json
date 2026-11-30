@@ -1,7 +1,7 @@
 {
   "name": "lantern-native",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "dependencies": {
     "@capacitor/android": "7.6.9",
     "@capacitor/cli": "7.6.9",
