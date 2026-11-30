@@ -509,11 +509,16 @@ const LX = (() => {
     return it;
   }
   function parse(content) {
-    const parts = String(content || '').split(/[、|│｜]/);
+    const raw = String(content || '').split(/([、|│｜])/);
+    const parts = raw.filter((x, i) => i % 2 === 0), seps = raw.filter((x, i) => i % 2 === 1);
     const items = []; let buf = '';
-    parts.forEach(p => {
+    parts.forEach((p, i) => {
       const cur = buf ? `${buf}、${p}` : p;
-      if (head(cur).name) { items.push(head(cur)); buf = ''; } else buf = cur;
+      /* 句子裡的「、」（前一項是有「，。；」的句子、還沒用「。」結束，這段又沒有自己的日期、時間）：接回前一項，不另外分項 */
+      const own = head(cur), last = items[items.length - 1];
+      const bare = !own.dates.length && !own.ranges.length && !own.weeks.length && !own.start;
+      if (!buf && i && seps[i - 1] === '、' && last && bare && own.name && /[，。；,;]/.test(last.name) && !/[。！？!?]\s*$/.test(last.name)) { last.name += '、' + own.name; return; }
+      if (own.name) { items.push(own); buf = ''; } else buf = cur;
     });
     return items;
   }
