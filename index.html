@@ -692,7 +692,7 @@ function openAct(ref, day, place) {
     title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeOf(it, t.time); desc = it.desc; dm = itemDm(t, it);
     unit = it.gov ? it.gov.unit : '';
     /* 廟方活動（元宵活動內容有資料）：說明每個「。」斷行，最後加註 */
-    if (!it.gov && t.content) desc = { html: [...esc(desc || it.name).split(/(?<=。)/).map(x => x.trim()).filter(Boolean), '(以廟方實際提供資訊為準)'].join('<br>') };
+    if (!it.gov && t.content) desc = { html: [...esc(desc || it.name).split(/(?<=。)/).map(x => x.trim()).filter(Boolean), '<span style="color:#d32f2f">(以廟方實際提供資訊為準)</span>'].join('<br>') };
   }
   const live = (actStatus(days) || {}).text || '';
   const fields = [['舉辦地點', place || t.name], ['活動日期', dayText(days)], ['活動時間', time], ['配合單位', unit], ['活動說明', desc]].filter(x => x[1]);
