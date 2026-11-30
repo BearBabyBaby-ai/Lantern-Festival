@@ -512,9 +512,14 @@ const LX = (() => {
       break;
     }
     it.name = rest.trim();
-    it.title = it.name;
+    /* 活動名稱＝第一個「（。，；：」前面那段；整段文字當說明（點活動才顯示） */
+    const m = it.name.match(/^(.+?)\s*[（(。，,；;：:]/);
+    it.title = m ? m[1].trim() : it.name;
+    it.desc = it.title === it.name ? '' : it.name;
     return it;
   }
+  /* 細項沒寫時間＝照「元宵活動時間」欄（同熊寶系統） */
+  const timeOf = (it, col) => timeLabel(it) || String(col || '').replace(/：/g, ':').replace(/\s+/g, '');
   function parse(content) {
     const parts = String(content || '').split(/[、|│｜]/);
     const items = []; let buf = '';
@@ -539,7 +544,7 @@ const LX = (() => {
     return [ds.join('、'), ws].filter(Boolean).join(' ');
   }
   const timeLabel = it => it.start ? (it.end ? `${it.start}-${it.end}` : it.start) : '';
-  return { parse, ownDays, dayLabel, timeLabel, span, wdOf, norm, pad };
+  return { parse, ownDays, dayLabel, timeLabel, timeOf, span, wdOf, norm, pad };
 })();
 
 function buildTemple(r) {
@@ -589,7 +594,7 @@ function liveOn(t, it, day) {
 }
 function routeActs(t, day) {
   const gname = g => g.act ? g.unit + '-' + g.act : g.unit;
-  const list = [...t.items.map((it, i) => ({ act: 'i' + i, days: it.days, live: liveOn(t, it, day), label: [LX.dayLabel(it) || mdText(it.days), it.gov ? gname(it.gov) : it.title, LX.timeLabel(it)].filter(Boolean).join(' ') })),
+  const list = [...t.items.map((it, i) => ({ act: 'i' + i, days: it.days, live: liveOn(t, it, day), label: [LX.dayLabel(it) || mdText(it.days), it.gov ? gname(it.gov) : it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' ') })),
     ...t.govs.map((g, i) => [g, i]).filter(([g]) => !g.item).map(([g, i]) => ({ act: 'g' + i, days: g.days, live: liveOn(t, { days: g.days }, day), label: [mdText(g.days), gname(g)].filter(Boolean).join(' ') }))];
   return list.filter(x => x.days.length).sort((x, y) => x.days[0].localeCompare(y.days[0]) || x.days[x.days.length - 1].localeCompare(y.days[y.days.length - 1]));
 }
@@ -620,7 +625,7 @@ function govHtml(t) { return `<span class="lx-box">${t.govs.map(g => `<span clas
 /* 活動內容：有日期或時間的一項一行；沒有的排同一行；day＝首頁點的日期 */
 function itemsHtml(t, day) {
   const one = it => {
-    const label = [LX.dayLabel(it) || mdText(it.days), it.title, LX.timeLabel(it)].filter(Boolean).join(' ');   /* 日期 活動名稱 時間 */
+    const label = [LX.dayLabel(it) || mdText(it.days), it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' ');   /* 日期 活動名稱 時間 */
     const off = day && !it.days.includes(day), live = liveOn(t, it, day);
     return `<span class="lx act-link${off ? ' off' : ''}${live ? ' live' : ''}" data-act="${esc(t.key)}|i${t.items.indexOf(it)}">${esc(label)}${off ? '<i class="lx-tag gray">非本日</i>' : ''}${live ? '<i class="lx-live">活動進行中</i>' : ''}</span>`;
   };
@@ -655,7 +660,7 @@ function openAct(ref, day, place) {
   if (id[0] === 'g') { const g = t.govs[+id.slice(1)]; if (!g) return; title = g.act || g.unit; days = g.days; time = t.time; desc = ''; dm = govDm(g); unit = g.unit; }
   else {
     const it = t.items[+id.slice(1)]; if (!it) return;
-    title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeLabel(it) || t.time; desc = it.gov ? '' : t.feature; dm = itemDm(t, it); unit = it.gov ? it.gov.unit : '';
+    title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeOf(it, t.time); desc = it.desc; dm = itemDm(t, it); unit = it.gov ? it.gov.unit : '';
   }
   const live = days.includes(day || taipeiToday());
   const fields = [['舉辦地點', place || t.name], ['活動日期', dayText(days)], ['活動時間', time], ['配合單位', unit], ['活動說明', desc]].filter(x => x[1]);
