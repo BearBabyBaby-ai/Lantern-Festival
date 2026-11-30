@@ -565,15 +565,21 @@ function buildTemple(r) {
   });
   /* 配合單位：「單位-活動」，兩個以上用「、」隔開 */
   /* 政府活動：讀「政府活動名稱／日期範圍／時間／內容」四欄；沒填才照活動內容裡的那一項、元宵活動日期範圍 */
-  const gName = clean(r['政府活動名稱']), gDays = datesOf(LX.norm(r['政府活動日期範圍'])), gDesc = clean(r['政府活動內容']);
-  const gT = (LX.norm(r['政府活動時間']).match(/\d{1,2}:\d{2}/g) || []).map(x => x.padStart(5, '0'));
-  const govs = clean(r['參加政府單位活動(澎管處、文化局)']).split(/[、,，|｜│]/).map(x => x.trim()).filter(Boolean).map(x => {
+  /* 兩個以上的單位：四欄都用「｜」隔開，順序跟「參加政府單位活動」一樣（例：文化局、澎管處 → 2027超級龜龜｜澎管處的活動） */
+  const gSplit = k => String(r[k] ?? '').split(/[｜|│]/).map(x => clean(x));
+  const gNames = gSplit('政府活動名稱'), gRanges = gSplit('政府活動日期範圍'), gTimes = gSplit('政府活動時間'), gDescs = gSplit('政府活動內容');
+  const govs = clean(r['參加政府單位活動(澎管處、文化局)']).split(/[、,，|｜│]/).map(x => x.trim()).filter(Boolean).map((x, i) => {
     const m = x.match(/^([^-－]+)[-－](.+)$/);
-    return m ? { unit: m[1].trim(), act: m[2].trim() } : { unit: x, act: gName || GOV_ACT[x] || '' };
+    const g = m ? { unit: m[1].trim(), act: m[2].trim() } : { unit: x, act: gNames[i] || GOV_ACT[x] || '' };
+    g.own = !!gNames[i];
+    g.oDays = datesOf(LX.norm(gRanges[i] || ''));
+    g.oT = (LX.norm(gTimes[i] || '').match(/\d{1,2}:\d{2}/g) || []).map(t => t.padStart(5, '0'));
+    g.oDesc = gDescs[i] || '';
+    return g;
   });
   govs.forEach(g => {
     let it = g.act && items.find(i => i.name === g.act);
-    const own = g.act === gName;   /* 這個活動有填政府活動欄位 */
+    const own = g.own, gDays = g.oDays, gT = g.oT, gDesc = g.oDesc;   /* 這個活動有填政府活動欄位 */
     if (!it && own) {   /* 活動內容沒寫這項：用政府活動欄位補一項，顯示方式一樣 */
       it = { name: g.act, title: g.act, desc: '', dates: [], ranges: [], weeks: [], start: '', end: '', days: base.length ? base : days };
       items.push(it);
