@@ -601,7 +601,7 @@ function buildTemple(r) {
   const actDays = [...new Set([...items.flatMap(it => it.days), ...govs.flatMap(g => g.days)])].sort();
   return { kind: 'temple', key: tkOf(r), name, town: clean(r['區域(鄉市)']), vil: clean(r['區域(村里)']), deity: clean(r['主祀']), addr: clean(r['地址']), tel: clean(r['電話']),
     lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), mapUrl: clean(r['完整網址']) || clean(r['短網址']),
-    days, theme: clean(r['元宵主題']), feature: clean(r['元宵特色']), time: clean(r['元宵活動時間']), content: clean(r['元宵活動內容']), items, gov, govs, actDays: actDays.length ? actDays : days,
+    days, theme: clean(r['元宵主題']), feature: clean(r['元宵特色']), time: clean(r['元宵活動時間']), content: clean(r['元宵活動內容']), dm: driveId(r['元宵活動DM']), items, gov, govs, actDays: actDays.length ? actDays : days,
     history: clean(r['廟宇史蹟']), legend: clean(r['傳說']) };
 }
 /* 路線列表的活動：每一項各自標日期（同詳細資訊），依日期排序；配合單位（例：文化局-2027超級龜龜）照它的日子標 */
@@ -647,7 +647,7 @@ function templeDmKeys(t) {
 }
 function dmOf(names) { for (const n of names) { const id = DMS[dmNorm(n)]; if (id) return picUrl(id, 2000); } return ''; }
 const govDm = g => g.act ? dmOf([g.act, g.unit + '-' + g.act]) : '';
-const itemDm = (t, it) => it.gov ? govDm(it.gov) : dmOf(templeDmKeys(t).flatMap(k => [k + '-' + it.title, k + '-' + it.name, k]));
+const itemDm = (t, it) => it.gov ? govDm(it.gov) : t.dm ? picUrl(t.dm, 2000) : dmOf(templeDmKeys(t).flatMap(k => [k + '-' + it.title, k + '-' + it.name, k]));
 const dmWrap = (text, url) => url ? `<span class="dm-link" data-zoom="${esc(url)}">${text}</span>` : text;
 function govHtml(t) { return `<span class="lx-box">${t.govs.map(g => `<span class="lx-row"><span class="lx">${dmWrap(esc(g.act ? g.unit + '-' + g.act : g.unit), govDm(g))}</span></span>`).join('')}</span>`; }
 /* 活動內容：有日期或時間的一項一行；沒有的排同一行；day＝首頁點的日期 */
@@ -695,8 +695,8 @@ function openAct(ref, day, place) {
   const fields = [['舉辦地點', place || t.name], ['活動日期', dayText(days)], ['活動時間', time], ['配合單位', unit], ['活動說明', desc]].filter(x => x[1]);
   $('act').innerHTML = `<div class="box" role="dialog" aria-label="活動說明">
     <div class="hd"><b>${esc(title)}</b>${live ? `<i class="lx-live">${esc(live)}</i>` : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>
+    <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${k === '活動說明' ? esc(v).split('‧').map(x => x.trim()).filter(Boolean).join('<br>') : esc(v)}</b></div>`).join('')}</div>
     ${dm ? `<img class="dm" src="${esc(dm)}" data-zoom="${esc(dm)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
-    <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${esc(v)}</b></div>`).join('')}</div>
   </div>`;
   $('act').hidden = false;
   history.pushState({ v: currentView, layer: 'act' }, '');
