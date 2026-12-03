@@ -109,7 +109,6 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .ln-it.t{background:#c2410c}.ln-it.g{background:#6d28d9}
 .stop .txt .ln-it span,.stop .txt .ln-it b,.stop .txt .ln-it small,.sheet .fields .ln-it span,.sheet .fields .ln-it b,.sheet .fields .ln-it small{color:#fff;font-size:inherit}
 .sheet .fields .ln-it{font-size:14px}.stop .txt .ln-it small,.sheet .fields .ln-it small{font-size:11px}
-.stop .txt em.ln-it{padding:0;background:#c2410c;color:#fff;font-size:12px;border-radius:8px}.stop .txt em.ln-it.g{background:#6d28d9}
 .sheet.act .box.t .hd b{color:#c2410c}.sheet.act .box.g .hd b{color:#6d28d9}
 .sheet.act{z-index:1080;justify-content:center;padding:16px}
 .sheet.act .box{border-radius:20px;padding-bottom:22px}
@@ -1292,7 +1291,7 @@ function RoutePanel(boxId, opts) {
       const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
       const sub = t ? [[t.town, t.vil].filter(Boolean).join('／'), t.deity ? '主祀 ' + t.deity : ''].filter(Boolean).join('・') : '';
       const pic = t ? t.pic : stopView(s).pic;
-      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => actChip(t.key + '|' + x.act, x.kind, x.date, x.live, x.text, 'em')).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
+      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em class="act-link" data-act="${esc(t.key)}|${x.act}">${esc([x.date, x.text].filter(Boolean).join(' '))}${x.live ? `<i class="live">${esc(x.live)}</i>` : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
     }).join('')}</div>`).join('');
     box.style.setProperty('--rc', r.color);
     box.innerHTML = `<div class="rsel-row"><label for="${sel}">元宵路線</label><select id="${sel}" data-rsel>${list.map(x => `<option value="${x.r.key}"${x.r.key === route ? ' selected' : ''}>${esc(x.r.name)}（${x.n} 間活動廟宇）</option>`).join('')}</select></div>
