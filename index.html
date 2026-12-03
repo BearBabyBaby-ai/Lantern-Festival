@@ -339,7 +339,7 @@ const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 const weekdayOf = k => { const [y, m, d] = k.split('/').map(Number); return new Date(y, m - 1, d).getDay(); };
 const SHEET_ID = '1LOr4_3ugTHvTIi4UIfgVz2atVFh2K32zh7YKrrHxTwk';
 const GIDS = { food: '1582663006', spot: '2085392869', temple: '2137991614', tide: '1122135459', forecast: '776158339' };
-const SHEET_NAMES = { food: '美食清單', spot: '景點', temple: '廟宇' };
+const SHEET_NAMES = { food: '美食清單', spot: '景點', temple: '廟宇', route: '元宵路線' };
 /* 配合單位只寫單位名稱時，對應的活動 */
 const GOV_ACT = { '文化局': '2027超級龜龜' };
 const IC = {
@@ -812,19 +812,76 @@ function declutter(boxId) {
 /* ---------- 首頁：月曆＋路線 ---------- */
 const ROUTE_ORDER = ['city', 'suburb', 'north', 'east', 'south'];
 /* ---------- 路線面板（首頁底下的路線模式；地圖的「路線」也用同一套） ---------- */
-function stopsOf(r) {
-  /* 新增廟宇：排在指定站之後，不編號 */
-  const extra = (typeof EXTRA_TEMPLES !== 'undefined' ? EXTRA_TEMPLES : []).filter(x => x.route === r.key);
-  return r.secs.map(sec => {
+/* 路線點位：試算表「元宵路線」的點位（含轉彎點、折返點）
+   ＋有元宵活動、但不在任何路線上的廟宇：自動排進最順路的路線、最順路的位置（不編號，標「廟」）
+   ＋選定日期沒有元宵活動的廟宇：從路線拿掉 */
+const routeDay = () => (typeof Home !== 'undefined' && Home.day && Home.day()) || '';
+const haversine = (a, b) => { const R = 6371000, t = Math.PI / 180, dLat = (b[0] - a[0]) * t, dLng = (b[1] - a[1]) * t; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * t) * Math.cos(b[0] * t) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+function stopPoint(s) { const t = s.tk ? TEMPLES[s.tk] : null; const v = t ? t : stopView(s); return v && v.lat != null && v.lng != null ? [v.lat, v.lng] : null; }
+let autoPlan = null, autoSig = '';
+function autoTemples() {
+  const sig = ROUTES.map(r => r.secs.length).join(',') + '|' + Object.keys(TEMPLES).length + '|' + Object.keys(SPOTS).length;
+  if (autoPlan && autoSig === sig) return autoPlan;
+  const onRoute = new Set(ROUTES.flatMap(r => r.secs.flatMap(sec => sec.stops.map(x => x.tk).filter(Boolean))));
+  const geo = ROUTES.map(r => ({ r, pts: r.secs.flatMap((sec, si) => sec.stops.map((x, i) => ({ si, i, p: stopPoint(x) }))).filter(x => x.p) }));
+  const plan = {};
+  Object.values(TEMPLES).forEach(t => {
+    if (onRoute.has(t.key) || !t.actDays.length || t.lat == null || t.lng == null) return;
+    const q = [t.lat, t.lng];
+    let best = null;
+    geo.forEach(({ r, pts }) => {
+      for (let k = 0; k < pts.length - 1; k++) {
+        const cost = haversine(pts[k].p, q) + haversine(q, pts[k + 1].p) - haversine(pts[k].p, pts[k + 1].p);
+        if (!best || cost < best.cost) best = { cost, r: r.key, at: pts[k] };
+      }
+    });
+    if (best && best.cost <= 3000) (plan[best.r] = plan[best.r] || []).push({ ...best, t });
+  });
+  autoSig = sig; autoPlan = plan;
+  return plan;
+}
+function stopsOf(r, day = routeDay()) {
+  const plan = autoTemples()[r.key] || [];
+  const on = tk => { const t = TEMPLES[tk]; if (!t) return false; return day ? (byDay[day] || []).includes(tk) : t.actDays.length > 0; };
+  return r.secs.map((sec, si) => {
     const list = [];
-    sec.stops.forEach(s => {
-      list.push(s);
-      extra.filter(x => x.after === s.name).forEach(x => list.push({ name: x.label || x.name, tk: extraKey(x), extra: true }));
+    sec.stops.forEach((x, i) => {
+      if (!(x.tk && !on(x.tk))) list.push(x);
+      plan.filter(a => a.at.si === si && a.at.i === i && on(a.t.key)).forEach(a => list.push({ name: a.t.name, tk: a.t.key, extra: true, auto: true }));
     });
     return { title: sec.title, stops: list };
-  });
+  }).filter(sec => sec.stops.some(x => !x.wp));
 }
-const activeIn = (r, day) => { const today = byDay[day] || []; const keys = new Set(); stopsOf(r).forEach(sec => sec.stops.forEach(s => { if (s.tk && today.includes(s.tk)) keys.add(s.tk); })); return keys.size; };
+/* 讀試算表「元宵路線」：依「順序」排，段落、站號、類型（景點／廟宇／其他／轉彎點／折返點）、精選、步行 */
+let routesLoaded = false;
+function applyRoutes(rows) {
+  const pad2 = n => String(n).padStart(2, '0');
+  ROUTES.forEach(r => {
+    const list = rows.filter(x => clean(x['路線']) === r.name).map((x, k) => ({ x, o: num(x['順序']) ?? 1e6 + k })).sort((a, b) => a.o - b.o).map(y => y.x);
+    const secs = [], feat = [], walk = [];
+    list.forEach(x => {
+      const type = clean(x['類型']), name = clean(x['名稱']), raw = clean(x['原表名稱']), vil = clean(x['區域(村里)']), n0 = clean(x['站號']);
+      const title = clean(x['段落']) || (secs.length ? secs[secs.length - 1].title : '');
+      let sec = secs[secs.length - 1];
+      if (!sec || sec.title !== title) secs.push(sec = { title, stops: [] });
+      const n = /^\d+$/.test(n0) ? Number(n0) : null, s = { name: name || raw, n };
+      if (type === '廟宇') s.tk = `${raw || name}@${vil}`;
+      else if (type === '景點') s.sk = `${raw || name}@${vil}`;
+      else { s.lat = num(x.Latitude); s.lng = num(x.Longitude); if (clean(x['網址'])) s.url = clean(x['網址']); }
+      if (type === '轉彎點' || type === '折返點') s.wp = type;
+      if (n == null && type === '廟宇') s.extra = true;
+      if (n != null && clean(x['精選']) === '是') feat.push(n);
+      if (n != null && clean(x['步行']) === '是') walk.push(n);
+      sec.stops.push(s);
+    });
+    r.secs = secs; r.feat = feat;
+    r.walk = walk.length ? `${pad2(Math.min(...walk))}–${pad2(Math.max(...walk))}` : '';
+  });
+  routesLoaded = true; autoPlan = null;
+  Home.render();
+  if (typeof MapView !== 'undefined' && MapView.refresh) MapView.refresh();
+}
+const activeIn = (r, day) => { const today = byDay[day] || []; const keys = new Set(); stopsOf(r, day).forEach(sec => sec.stops.forEach(s => { if (s.tk && today.includes(s.tk)) keys.add(s.tk); })); return keys.size; };
 /* 路線經過的鄉市（起點、終點不算） */
 function routeTowns(r) {
   const all = stopsOf(r).flatMap(sec => sec.stops), set = new Set();
@@ -1062,7 +1119,8 @@ function routePins(layer, r, day, marks) {
   const pts = [];
   routeStops(r).forEach(({ s, t, point }) => {
     pts.push(point);
-    const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
+    if (s.wp) return;
+    const no = s.n == null ? (s.tk ? '廟' : '') : String(s.n).padStart(2, '0');
     L.marker(point, { zIndexOffset: 500, icon: L.divIcon({ className: 'pin-icon route-pin', html: `<span class="pin-dot">${no}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
       .bindTooltip(s.name, { permanent: true, direction: 'right', offset: [13, 0], className: 'pin-name' })
       .on('click', () => t ? openSheet(Object.assign({}, t, { name: s.name }), day) : openSheet(spotObj(s), day)).addTo(layer);
@@ -1158,6 +1216,7 @@ const Guide = (() => {
     const stops = [];
     let from = 0;
     routeStops(r).forEach(item => {
+      if (item.s.wp) return;
       const q = xy(item.point);
       const all = snap(q, from, Infinity);
       const hit = all ? snap(q, from, Infinity, (off, along, b) => off <= all.off + 10 ? along < b.along || b.off > all.off + 10 : false) : null;
@@ -1179,7 +1238,7 @@ const Guide = (() => {
     return { xy, snap, degAt, total, stops, turns };
   }
   const fmt = m => m >= 1000 ? (m / 1000).toFixed(1) + ' 公里' : Math.max(10, Math.round(m / 10) * 10) + ' 公尺';
-  const no = s => s.extra ? '' : String(s.n).padStart(2, '0') + ' ';
+  const no = s => s.n == null ? '' : String(s.n).padStart(2, '0') + ' ';
   function speak(text) {
     if (!voice) return;
     if (TTS) { TTS.speak({ text, lang: 'zh-TW', rate: 1, pitch: 1, volume: 1, category: 'playback', queueStrategy: 1 }).catch(() => { }); return; }
@@ -1263,7 +1322,7 @@ const Guide = (() => {
   }
   function nextStop() {
     if (path && path.stops[next]) return path.stops[next];
-    const list = routeStops(r);
+    const list = routeStops(r).filter(x => !x.s.wp);
     if (!last || !list.length) return list[0];
     return list.reduce((b, x) => hav(last, x.point) < hav(last, b.point) ? x : b);
   }
@@ -1332,11 +1391,11 @@ function RoutePanel(boxId, opts) {
     if (!list.length) { box.innerHTML = opts.empty(); return; }
     if (!list.some(x => x.r.key === route)) route = list[0].r.key;
     const cur = list.find(x => x.r.key === route), r = cur.r, today = byDay[day] || [];
-    const total = r.secs.reduce((n, s) => n + s.stops.length, 0);
+    const total = stopsOf(r, day).reduce((n, sec) => n + sec.stops.filter(x => !x.wp).length, 0);
     const secs = stopsOf(r).map(sec => `<div class="sec"><h3>${esc(sec.title)}</h3>${sec.stops.map(s => {
       const t = s.tk ? TEMPLES[s.tk] : null, hot = !!(t && today.includes(s.tk));
-      if (s.extra && !t) return '';
-      const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
+      if (s.wp || (s.extra && !t)) return '';
+      const no = s.n == null ? (s.tk ? '廟' : '') : String(s.n).padStart(2, '0');
       const sub = t ? [[t.town, t.vil].filter(Boolean).join('／'), t.deity ? '主祀 ' + t.deity : ''].filter(Boolean).join('・') : '';
       const pic = t ? t.pic : stopView(s).pic;
       return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em class="act-link" data-act="${esc(t.key)}|${x.act}">${esc([x.date, x.text].filter(Boolean).join(' '))}${x.live ? `<i class="live">${esc(x.live)}</i>` : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
@@ -1356,7 +1415,7 @@ function RoutePanel(boxId, opts) {
     if (st) {
       const t = st.dataset.t && TEMPLES[st.dataset.t];
       if (t) return openSheet(Object.assign({}, t, { name: st.dataset.stop }), day);
-      const r = ROUTES.find(x => x.key === route), s = r.secs.flatMap(x => x.stops).find(x => x.name === st.dataset.stop);
+      const r = ROUTES.find(x => x.key === route), s = stopsOf(r).flatMap(x => x.stops).find(x => x.name === st.dataset.stop);
       if (s) openSheet(spotObj(s), day);
       return;
     }
@@ -1422,6 +1481,7 @@ function applyTemples(rows) {
 }
 async function loadTemples() {
   MapView.load();
+  cachedRows('route', applyRoutes).catch(() => { $('routeBox').innerHTML = '<div class="empty">路線資料讀取失敗，請確認網路後重新開啟</div>'; });
   try { await cachedRows('temple', applyTemples); }
   catch (e) { $('routeBox').innerHTML = '<div class="empty">元宵活動資料讀取失敗，請確認網路後重新開啟</div>'; }
 }
@@ -1544,7 +1604,7 @@ const MapView = (() => {
   /* 路線站點用：依名稱找景點資料（簡易說明） */
   const normName = v => String(v || '').replace(/[\s\-－（）()]/g, '').replace(/温/g, '溫').replace(/樑/g, '梁');
   function findSpot(name) { const n = normName(name); return data.spot.find(o => normName(o.name) === n) || data.spot.find(o => normName(o.name).includes(n) || n.includes(normName(o.name))); }
-  return { setData, show, load, findSpot };
+  return { setData, show, load, findSpot, refresh: () => { if (currentView === 'map') render(); } };
 })();
 
 /* ---------- 集章（元宵集章卡） ---------- */
