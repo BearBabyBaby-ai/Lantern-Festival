@@ -221,6 +221,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .f-status-tags:empty{display:none}
 .f-tag-pill{color:#fff;padding:4px 12px;border-radius:15px;font-size:.85rem;font-weight:bold}
 .f-bg-mer{background-color:#ef4444}.f-bg-sep{background-color:#3b82f6}
+.spot-tide{margin-top:10px}.spot-tide .f-tide-row{font-size:.92rem}
 .f-card-pool{margin-top:8px;padding:9px 10px;background:#fefce8;border-left:4px solid #eab308;border-radius:9px;color:#713f12;font-size:.9rem;font-weight:800;line-height:1.7}.f-card-pool b{display:block;color:#a16207;font-size:.82rem}.f-card-pool i{font-style:normal;white-space:nowrap}
 .wx-now{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;align-items:center;background:#fff;border:1px solid #d6e4e9;border-radius:18px;padding:14px 16px;box-shadow:0 8px 22px rgba(7,43,75,.08);margin-bottom:12px}
 .wx-now .ic{font-size:2.6rem;line-height:1;grid-row:span 2;width:auto;height:auto}
@@ -693,10 +694,57 @@ function openSheet(o, day) {
     <div class="hd"><b>${esc(o.name)}</b>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>${tags.length > 1 ? `<div class="tags">${tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
     ${o.pic ? `<img class="pic" src="${esc(picUrl(o.pic, 1000))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
     <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v && v.html ? v.html : esc(v)}</b></div>`).join('')}</div>
+    ${o.kind === 'spot' && spotTideKind(o.name) ? '<div class="spot-tide" id="spotTide" hidden></div>' : ''}
     ${url ? `<a class="nav" href="${esc(url)}" target="_blank" rel="noopener">${svg('nav', 18)}導航</a>` : ''}
   </div>`;
   $('sheet').hidden = false;
   history.pushState({ v: currentView, layer: 'sheet' }, '');
+  if (o.kind === 'spot' && spotTideKind(o.name)) spotTide(o.name, day);
+}
+/* 景點當天潮汐：奎壁山用奎壁山分海（30 天內湖西有那天的資料就改用湖西）；雙曲橋、池西岩瀑用西嶼 30 天潮汐 */
+function spotTideKind(name) { const n = String(name || ''); return /奎壁山/.test(n) ? 'kbs' : /雙曲橋/.test(n) ? 'bridge' : /池西岩瀑/.test(n) ? 'chixi' : ''; }
+function forecastBlock(rows, region) {
+  const idx = FORECAST_REGIONS.indexOf(region), starts = rows.map((r, i) => String(r[0] || '').trim() === '日期' ? i : -1).filter(i => i >= 0);
+  const store = {}, list = [];
+  if (idx < 0 || idx >= starts.length) return { store, list };
+  let cur = '';
+  rows.slice(starts[idx] + 1, starts[idx + 1] ?? rows.length).forEach(raw => {
+    const [dateCell, type, time, height, , , sep, mer] = raw.slice(0, 8).map(c => String(c ?? '').trim());
+    if (dateCell && dateCell.includes('/')) { cur = dateCell.split('\n').map(v => v.trim()).filter(Boolean)[0]; if (!store[cur]) { list.push(cur); store[cur] = { tides: [], tags: [] }; } }
+    if (!cur) return;
+    if (type && time.includes(':')) store[cur].tides.push({ type, time, height: parseFloat(height) || 0 });
+    if (sep && sep.includes(':')) store[cur].tags.push({ label: '緩慢分海', time: sep, type: 'sep' });
+    if (mer && mer.includes(':')) store[cur].tags.push({ label: '緩慢合海', time: mer, type: 'mer' });
+  });
+  return { store, list };
+}
+function tideSheetReady() {
+  return new Promise(ok => { loadTideData(); let n = 0; const t = setInterval(() => { if (tideLoaded || (!tideLoading && n > 4) || ++n > 80) { clearInterval(t); ok(tideLoaded); } }, 250); });
+}
+async function spotTide(name, day) {
+  const kind = spotTideKind(name), box = () => $('spotTide');
+  const date = day && /^\d{4}\/\d{2}\/\d{2}$/.test(day) ? day : taipeiToday(), md = date.slice(5);
+  const dd = (new Date(date.replace(/\//g, '-') + 'T00:00:00+08:00') - new Date(taipeiToday().replace(/\//g, '-') + 'T00:00:00+08:00')) / 864e5;
+  let fc = null;
+  if (dd >= 0 && dd <= 40) {
+    try { if (!forecastRows) forecastRows = await fetchForecastRows(); } catch (_) { /* 讀不到就不顯示 */ }
+    if (forecastRows) {
+      const { store, list } = forecastBlock(forecastRows, kind === 'kbs' ? '湖西' : '西嶼'), i = list.findIndex(k => k.startsWith(md));
+      if (i >= 0) fc = { store, list, i };
+    }
+  }
+  let html = '';
+  if (fc) {
+    const d = fc.store[fc.list[fc.i]];
+    const tags = d.tags.length ? `<div class="f-status-tags">${d.tags.map(t => `<span class="f-tag-pill ${t.type === 'mer' ? 'f-bg-mer' : 'f-bg-sep'}">${t.label} ${esc(t.time)}</span>`).join('')}</div>` : '';
+    const pool = kind === 'chixi' ? (w => w.length ? chixiHtml('f-card-pool', w) : '')(chixiBandWindows(chixiExt(d.tides, (fc.store[fc.list[fc.i - 1]] || {}).tides, (fc.store[fc.list[fc.i + 1]] || {}).tides), chixiBands(d.tides))) : '';
+    html = `<div class="tide-label">${esc(date)} 潮汐</div>${kind === 'kbs' ? tags : ''}${pool}${d.tides.map(t => `<div class="f-tide-row ${t.type === '滿潮' ? 'high' : 'low'}"><span>${esc(t.type)}</span><span style="font-weight:bold">${esc(t.time)}</span><span style="text-align:right;font-weight:bold;font-family:monospace">${t.height}</span><span>cm</span></div>`).join('')}`;
+  } else if (kind === 'kbs' && await tideSheetReady()) {
+    const info = tideDayInfo(date);
+    if (info.hasData) html = `<div class="tide-label">${esc(date)} 分海與潮汐</div><div class="sun-row">🌅 日出 ${esc(info.sunrise)} │ 🌇 日沒 ${esc(info.sunset)}</div><div class="tide-grid">${info.points.map(p => `<div class="tide-item ${p.type}"><span>${p.label}</span><strong>${p.t}</strong></div>`).join('')}</div>${info.safety.length ? `<div class="tide-label">安全通行參考</div><div class="safety-list">${info.safety.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}`;
+  }
+  const b = box();
+  if (b && html) { b.innerHTML = html; b.hidden = false; }
 }
 /* 活動說明：點活動名稱跳出；有 DM 就圖文一起顯示（點圖放大） */
 function openAct(ref, day, place) {
@@ -1017,7 +1065,7 @@ function routePins(layer, r, day, marks) {
     const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
     L.marker(point, { zIndexOffset: 500, icon: L.divIcon({ className: 'pin-icon route-pin', html: `<span class="pin-dot">${no}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
       .bindTooltip(s.name, { permanent: true, direction: 'right', offset: [13, 0], className: 'pin-name' })
-      .on('click', () => t ? openSheet(Object.assign({}, t, { name: s.name }), day) : openSheet(spotObj(s))).addTo(layer);
+      .on('click', () => t ? openSheet(Object.assign({}, t, { name: s.name }), day) : openSheet(spotObj(s), day)).addTo(layer);
     if (marks) marks[s.name] = point;
   });
   return pts;
@@ -1309,7 +1357,7 @@ function RoutePanel(boxId, opts) {
       const t = st.dataset.t && TEMPLES[st.dataset.t];
       if (t) return openSheet(Object.assign({}, t, { name: st.dataset.stop }), day);
       const r = ROUTES.find(x => x.key === route), s = r.secs.flatMap(x => x.stops).find(x => x.name === st.dataset.stop);
-      if (s) openSheet(spotObj(s));
+      if (s) openSheet(spotObj(s), day);
       return;
     }
     const z = e.target.closest('[data-zoom]');
