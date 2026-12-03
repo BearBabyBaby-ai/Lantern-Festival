@@ -102,6 +102,15 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .stop .txt em .live{display:inline-block;margin-left:6px;font-style:normal;font-weight:800;color:#d32f2f}
 .sheet .nav{height:48px;border:0;border-radius:24px;background:var(--red);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
 .zoom{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;overflow:auto}
+.ln-it{display:inline-flex;align-items:stretch;border-radius:8px;overflow:hidden;cursor:pointer;color:#fff;font-style:normal;font-weight:400;margin:2px 0;max-width:100%}
+.ln-it .ln-k{padding:5px 10px;display:flex;flex-direction:column;justify-content:center;white-space:nowrap;font-weight:400}
+.ln-it .ln-k small{font-size:11px;opacity:.95}
+.ln-it .ln-v{padding:5px 10px;display:flex;align-items:center;text-align:left}
+.ln-it.t{background:#c2410c}.ln-it.g{background:#6d28d9}
+.stop .txt .ln-it span,.stop .txt .ln-it b,.stop .txt .ln-it small,.sheet .fields .ln-it span,.sheet .fields .ln-it b,.sheet .fields .ln-it small{color:#fff;font-size:inherit}
+.sheet .fields .ln-it{font-size:14px}.stop .txt .ln-it small,.sheet .fields .ln-it small{font-size:11px}
+.stop .txt em.ln-it{padding:0;background:#c2410c;color:#fff;font-size:12px;border-radius:8px}.stop .txt em.ln-it.g{background:#6d28d9}
+.sheet.act .box.t .hd b{color:#c2410c}.sheet.act .box.g .hd b{color:#6d28d9}
 .sheet.act{z-index:1080;justify-content:center;padding:16px}
 .sheet.act .box{border-radius:20px;padding-bottom:22px}
 .sheet .dm{width:100%;height:auto;border-radius:12px;cursor:zoom-in}
@@ -567,7 +576,7 @@ function buildTemple(r) {
   /* 政府活動：讀「政府活動名稱／日期範圍／時間／內容」四欄；沒填才照活動內容裡的那一項、元宵活動日期範圍 */
   /* 兩個以上的單位：四欄都用「｜」隔開，順序跟「參加政府單位活動」一樣（例：文化局、澎管處 → 2027超級龜龜｜澎管處的活動） */
   const gSplit = k => String(r[k] ?? '').split(/[｜|│]/).map(x => clean(x));
-  const gNames = gSplit('政府活動名稱'), gRanges = gSplit('政府活動日期範圍'), gTimes = gSplit('政府活動時間'), gDescs = gSplit('政府活動內容');
+  const gNames = gSplit('政府活動名稱'), gRanges = gSplit('政府活動日期範圍'), gTimes = gSplit('政府活動時間'), gDescs = gSplit('政府活動內容'), gDms = gSplit('政府活動DM');
   const govs = clean(r['參加政府單位活動(澎管處、文化局)']).split(/[、,，|｜│]/).map(x => x.trim()).filter(Boolean).map((x, i) => {
     const m = x.match(/^([^-－]+)[-－](.+)$/);
     const g = m ? { unit: m[1].trim(), act: m[2].trim() } : { unit: x, act: gNames[i] || GOV_ACT[x] || '' };
@@ -575,6 +584,7 @@ function buildTemple(r) {
     g.oDays = datesOf(LX.norm(gRanges[i] || ''));
     g.oT = (LX.norm(gTimes[i] || '').match(/\d{1,2}:\d{2}/g) || []).map(t => t.padStart(5, '0'));
     g.oDesc = gDescs[i] || '';
+    g.oDm = driveId(gDms[i] || '');
     return g;
   });
   govs.forEach(g => {
@@ -622,8 +632,8 @@ function actStatus(days) {
 const liveOn = (t, it) => { const st = actStatus(it.days); return st && st.text ? st.text : ''; };
 function routeActs(t, day) {
   const gname = g => g.act ? g.unit + '-' + g.act : g.unit;
-  const list = [...t.items.map((it, i) => ({ act: 'i' + i, days: it.days, live: liveOn(t, it, day), label: [LX.dayLabel(it) || mdText(it.days), it.gov ? gname(it.gov) : it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' ') })),
-    ...t.govs.map((g, i) => [g, i]).filter(([g]) => !g.item).map(([g, i]) => ({ act: 'g' + i, days: g.days, live: liveOn(t, { days: g.days }, day), label: [mdText(g.days), gname(g)].filter(Boolean).join(' ') }))];
+  const list = [...t.items.map((it, i) => ({ act: 'i' + i, kind: it.gov ? 'g' : 't', days: it.days, live: liveOn(t, it, day), date: LX.dayLabel(it) || mdText(it.days), text: [it.gov ? gname(it.gov) : it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' ') })),
+    ...t.govs.map((g, i) => [g, i]).filter(([g]) => !g.item).map(([g, i]) => ({ act: 'g' + i, kind: 'g', days: g.days, live: liveOn(t, { days: g.days }, day), date: mdText(g.days), text: gname(g) }))];
   return list.filter(x => x.days.length && !(actStatus(x.days) || {}).past).sort((x, y) => x.days[0].localeCompare(y.days[0]) || x.days[x.days.length - 1].localeCompare(y.days[y.days.length - 1]));
 }
 /* 現在（台灣時間）是否在細項的時段內 */
@@ -646,16 +656,19 @@ function templeDmKeys(t) {
   return same ? [t.vil, t.town].filter(Boolean).flatMap(a => [a + '-' + t.name, a + t.name]) : [t.name];
 }
 function dmOf(names) { for (const n of names) { const id = DMS[dmNorm(n)]; if (id) return picUrl(id, 2000); } return ''; }
-const govDm = g => g.act ? dmOf([g.act, g.unit + '-' + g.act]) : '';
+const govDm = g => g.oDm ? picUrl(g.oDm, 2000) : g.act ? dmOf([g.act, g.unit + '-' + g.act]) : '';   /* 政府活動DM 欄優先 */
 const itemDm = (t, it) => it.gov ? govDm(it.gov) : t.dm ? picUrl(t.dm, 2000) : dmOf(templeDmKeys(t).flatMap(k => [k + '-' + it.title, k + '-' + it.name, k]));
 const dmWrap = (text, url) => url ? `<span class="dm-link" data-zoom="${esc(url)}">${text}</span>` : text;
 function govHtml(t) { return `<span class="lx-box">${t.govs.map(g => `<span class="lx-row"><span class="lx">${dmWrap(esc(g.act ? g.unit + '-' + g.act : g.unit), govDm(g))}</span></span>`).join('')}</span>`; }
 /* 活動內容：有日期或時間的一項一行；沒有的排同一行；day＝首頁點的日期 */
+/* 活動一項：日期＋狀態（日期下方）｜活動名稱 時間；整塊深底白字，廟方活動橘色、政府活動紫色 */
+function actChip(ref, kind, date, status, text, tag = 'span') {
+  return `<${tag} class="ln-it ${kind} act-link" data-act="${esc(ref)}"><b class="ln-k">${esc(date)}${status ? `<small>${esc(status)}</small>` : ''}</b><span class="ln-v">${esc(text)}</span></${tag}>`;
+}
 function itemsHtml(t, day) {
   const one = it => {
-    const label = [LX.dayLabel(it) || mdText(it.days), it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' ');   /* 日期 活動名稱 時間 */
     const off = day && !it.days.includes(day), live = liveOn(t, it);
-    return `<span class="lx act-link${off ? ' off' : ''}${live ? ' live' : ''}" data-act="${esc(t.key)}|i${t.items.indexOf(it)}">${esc(label)}${off ? '<i class="lx-tag gray">非本日</i>' : ''}${live ? `<i class="lx-live">${esc(live)}</i>` : ''}</span>`;
+    return actChip(`${t.key}|i${t.items.indexOf(it)}`, it.gov ? 'g' : 't', LX.dayLabel(it) || mdText(it.days), off ? '非本日' : live, [it.gov ? it.gov.act || it.title : it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' '));
   };
   const items = t.items.filter(it => !(actStatus(it.days) || {}).past);
   const has = it => LX.dayLabel(it) || LX.timeLabel(it) || it.days.length;
@@ -696,7 +709,7 @@ function openAct(ref, day, place) {
   }
   const live = (actStatus(days) || {}).text || '';
   const fields = [['舉辦地點', place || t.name], ['活動日期', dayText(days)], ['活動時間', time], ['配合單位', unit], ['活動說明', desc]].filter(x => x[1]);
-  $('act').innerHTML = `<div class="box" role="dialog" aria-label="活動說明">
+  $('act').innerHTML = `<div class="box ${unit ? 'g' : 't'}" role="dialog" aria-label="活動說明">
     <div class="hd"><b>${esc(title)}</b>${live ? `<i class="lx-live">${esc(live)}</i>` : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>
     <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v && v.html ? v.html : esc(v)}</b></div>`).join('')}</div>
     ${dm ? `<img class="dm" src="${esc(dm)}" data-zoom="${esc(dm)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
@@ -1249,7 +1262,7 @@ function RoutePanel(boxId, opts) {
       const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
       const sub = t ? [[t.town, t.vil].filter(Boolean).join('／'), t.deity ? '主祀 ' + t.deity : ''].filter(Boolean).join('・') : '';
       const pic = t ? t.pic : stopView(s).pic;
-      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em class="act-link" data-act="${esc(t.key)}|${x.act}">${esc(x.label)}${x.live ? `<i class="live">${esc(x.live)}</i>` : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
+      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => actChip(t.key + '|' + x.act, x.kind, x.date, x.live, x.text, 'em')).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
     }).join('')}</div>`).join('');
     box.style.setProperty('--rc', r.color);
     box.innerHTML = `<div class="rsel-row"><label for="${sel}">元宵路線</label><select id="${sel}" data-rsel>${list.map(x => `<option value="${x.r.key}"${x.r.key === route ? ' selected' : ''}>${esc(x.r.name)}（${x.n} 間活動廟宇）</option>`).join('')}</select></div>
