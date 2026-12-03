@@ -689,7 +689,7 @@ function openSheet(o, day) {
   const fields = o.kind === 'temple' ? templeFields(o, day) : (o.fields || []);
   const tags = o.kind === 'temple' ? (o.govs || []).map(g => g.act ? g.unit + '-' + g.act : g.unit) : (o.tag ? [o.tag] : []);
   const tag = tags.length === 1 ? tags[0] : '';
-  const url = navUrl(o);
+  const url = o.viewOnly ? '' : navUrl(o);
   $('sheet').innerHTML = `<div class="box" role="dialog" aria-label="詳細資訊">
     <div class="hd"><b>${esc(o.name)}</b>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>${tags.length > 1 ? `<div class="tags">${tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
     ${o.pic ? `<img class="pic" src="${esc(picUrl(o.pic, 1000))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
@@ -823,7 +823,7 @@ function autoTemples() {
   const sig = ROUTES.map(r => r.secs.length).join(',') + '|' + Object.keys(TEMPLES).length + '|' + Object.keys(SPOTS).length;
   if (autoPlan && autoSig === sig) return autoPlan;
   const onRoute = new Set(ROUTES.flatMap(r => r.secs.flatMap(sec => sec.stops.map(x => x.tk).filter(Boolean))));
-  const geo = ROUTES.map(r => ({ r, pts: r.secs.flatMap((sec, si) => sec.stops.map((x, i) => ({ si, i, p: stopPoint(x) }))).filter(x => x.p) }));
+  const geo = ROUTES.map(r => ({ r, pts: r.secs.flatMap((sec, si) => sec.stops.map((x, i) => ({ si, i, p: r.managed && !isMainPoint(x) ? null : stopPoint(x) }))).filter(x => x.p) }));
   const plan = {};
   Object.values(TEMPLES).forEach(t => {
     if (onRoute.has(t.key) || !t.actDays.length || t.lat == null || t.lng == null) return;
@@ -847,7 +847,7 @@ function stopsOf(r, day = routeDay()) {
     const list = [];
     sec.stops.forEach((x, i) => {
       if (!(x.tk && !on(x.tk))) list.push(x);
-      plan.filter(a => a.at.si === si && a.at.i === i && on(a.t.key)).forEach(a => list.push({ name: a.t.name, tk: a.t.key, extra: true, auto: true }));
+      plan.filter(a => a.at.si === si && a.at.i === i && on(a.t.key)).forEach(a => list.push({ name: a.t.name, tk: a.t.key, extra: true, auto: true, mode: x.role === '停車點' ? (r.key === 'city' ? '步行' : '騎車') : x.mode }));
     });
     return { title: sec.title, stops: list };
   }).filter(sec => sec.stops.some(x => !x.wp));
@@ -859,15 +859,18 @@ function applyRoutes(rows) {
   ROUTES.forEach(r => {
     const list = rows.filter(x => clean(x['路線']) === r.name).map((x, k) => ({ x, o: num(x['順序']) ?? 1e6 + k })).sort((a, b) => a.o - b.o).map(y => y.x);
     const secs = [], feat = [], walk = [];
+    r.managed = list.some(x => !!clean(x['畫線角色']));
     list.forEach(x => {
       const type = clean(x['類型']), name = clean(x['名稱']), raw = clean(x['原表名稱']), vil = clean(x['區域(村里)']), n0 = clean(x['站號']);
       const title = clean(x['段落']) || (secs.length ? secs[secs.length - 1].title : '');
       let sec = secs[secs.length - 1];
       if (!sec || sec.title !== title) secs.push(sec = { title, stops: [] });
       const n = /^\d+$/.test(n0) ? Number(n0) : null, s = { name: name || raw, n };
+      s.role = clean(x['畫線角色']); s.branch = clean(x['步行支線']); s.mode = clean(x['方式']); s.note = clean(x['路線備註']);
       if (type === '廟宇') s.tk = `${raw || name}@${vil}`;
-      else if (type === '景點') s.sk = `${raw || name}@${vil}`;
-      else { s.lat = num(x.Latitude); s.lng = num(x.Longitude); if (clean(x['網址'])) s.url = clean(x['網址']); }
+      else if (type === '景點' || type === '沿途景點') s.sk = `${raw || name}@${vil}`;
+      s.lat = num(x.Latitude) ?? (r.managed ? num(x['參考緯度']) : null); s.lng = num(x.Longitude) ?? (r.managed ? num(x['參考經度']) : null);
+      if (clean(x['網址'])) s.url = clean(x['網址']);
       if (type === '轉彎點' || type === '折返點') s.wp = type;
       if (n == null && type === '廟宇') s.extra = true;
       if (n != null && clean(x['精選']) === '是') feat.push(n);
@@ -901,8 +904,9 @@ function stopView(s) {
 }
 function spotObj(s) {
   const v = stopView(s);
-  const fields = [['鄉市／村里', v.place], ['地址', v.addr], ['簡易說明', v.desc]].filter(x => x[1]);
-  return { kind: 'spot', name: s.name, pic: v.pic, fields, lat: v.lat, lng: v.lng, addr: v.addr };
+  const role = routeRoleLabel(s);
+  const fields = [['鄉市／村里', v.place], ['地址', v.addr], ['簡易說明', v.desc], ['路線', role], ['備註', s.note]].filter(x => x[1]);
+  return { kind: 'spot', name: s.name, pic: v.pic, fields, lat: v.lat, lng: v.lng, addr: v.addr, mapUrl: v.url, viewOnly: s.role === '只顯示' };
 }
 /* 路線道路繪製：與澎湖美食推薦相同（沿道路、方向箭頭、編號圖釘） */
 const ROUTE_LINE = { city: '#2252a3', suburb: '#6b4394', north: '#855905', south: '#aa3e23', east: '#08725f' };
@@ -922,11 +926,11 @@ const routeRoadConstraints = new Map([
   [qianhaiEastJunction, { radius: 20, bearing: '' }],
   [qianhaiWestJunction, { radius: 20, bearing: '' }],
 ]);
-async function fetchRoad(points, walking, mainland) {
+async function fetchRoad(points, walking, mainland, radii) {
   const coords = points.map(([lat, lng]) => lng.toFixed(7) + ',' + lat.toFixed(7)).join(';');
   const base = walking ? 'https://routing.openstreetmap.de/routed-foot/' : 'https://routing.openstreetmap.de/routed-car/';
   const mainlandOptions = mainland ? '&steps=true&generate_hints=false&radiuses=' +
-    points.map(point => routeRoadConstraints.get(point)?.radius ?? 500).join(';') : '';
+    points.map((point, i) => radii?.[i] ?? routeRoadConstraints.get(point)?.radius ?? 500).join(';') : '';
   const bearings = points.includes(aimenCounty204) ? '&bearings=' +
     points.map(point => routeRoadConstraints.get(point)?.bearing ?? '').join(';') : '';
   const requestTurn = nextRoadRequest;
@@ -949,15 +953,15 @@ async function fetchRoad(points, walking, mainland) {
   }
   return { line: line.map(([lng, lat]) => [lat, lng]) };
 }
-async function roadSections(points, walking) {
+async function roadSections(points, walking, radii) {
   try {
-    return { sections: [await fetchRoad(points, walking, true)], incomplete: false };
+    return { sections: [await fetchRoad(points, walking, true, radii)], incomplete: false };
   } catch (error) {
     if (error.retry !== false && error.message !== 'Incomplete road route') throw error;
     if (points.length === 2) return { sections: [], incomplete: true };
     const middle = Math.floor(points.length / 2);
-    const first = await roadSections(points.slice(0, middle + 1), walking);
-    const second = await roadSections(points.slice(middle), walking);
+    const first = await roadSections(points.slice(0, middle + 1), walking, radii?.slice(0, middle + 1));
+    const second = await roadSections(points.slice(middle), walking, radii?.slice(middle));
     return { sections: [...first.sections, ...second.sections], incomplete: first.incomplete || second.incomplete };
   }
 }
@@ -1055,6 +1059,7 @@ function cachedRoad(cacheKey, request) {
   return roadCache.get(cacheKey);
 }
 function roadFor(r, list) {
+  if (r.managed) return managedRoad(list, false);
   const waypoints = list.map(item => item.point);
   const parts = r.key === 'east' ? huxiRoadParts(list, waypoints) : r.key === 'north' ? northRoadParts(list, waypoints) : null;
   if (parts) {
@@ -1066,20 +1071,62 @@ function roadFor(r, list) {
   return cachedRoad(JSON.stringify([walking, true, waypoints]), () => roadSections(waypoints, walking));
 }
 /* 站點清單（含北環島 後寮天堂路 原路折返） */
-function routeStops(r) {
+function routeRoleLabel(s) {
+  return s.role === '停車點' ? '停車後步行' :
+    s.role === '步行點' ? '步行支線' : s.role === '只顯示' ? '可觀看，不經過' : '';
+}
+function isMainPoint(s) {
+  return s.role !== '只顯示' && s.role !== '僅供參考' && (!s.branch || s.role === '停車點');
+}
+function routeItems(r, day = routeDay()) {
   const out = [];
-  stopsOf(r).forEach(sec => sec.stops.forEach(s => {
-    const t = s.tk ? TEMPLES[s.tk] : null, v = stopView(s), lat = t ? t.lat : v.lat, lng = t ? t.lng : v.lng;
-    if (s.extra && !t) return;
-    if (lat == null || lng == null) return;
-    out.push({ s, t, name: s.name, point: [lat, lng] });
+  stopsOf(r, day).forEach(sec => sec.stops.forEach(s => {
+    const t = s.tk ? TEMPLES[s.tk] : null, v = t || stopView(s);
+    if (s.role === '僅供參考' || (s.extra && !t) || v.lat == null || v.lng == null) return;
+    out.push({ s, t, name: s.name, point: [v.lat, v.lng] });
   }));
-  if (r.key === 'north') {
+  return out;
+}
+function routeStops(r) {
+  const out = routeItems(r).filter(item => !r.managed || isMainPoint(item.s));
+  if (!r.managed && r.key === 'north') {
     const i = out.findIndex(x => x.name === '後寮天堂路');
     const p7 = out[i - 1], p6 = out[i - 2];
     if (i >= 2 && p7.name === '後寮-天使之翼造景' && p6.name === '哈密瓜車站') out[i].returnVia = [p7, p6];
   }
   return out;
+}
+function walkingBranches(r) {
+  const items = routeItems(r);
+  return items.filter(item => item.s.role === '停車點' && item.s.branch).map(start => {
+    const steps = items.filter(item => item !== start && item.s.branch === start.s.branch && item.s.role !== '只顯示');
+    return [start, ...steps];
+  }).filter(list => list.length > 1);
+}
+/* A fixed trace is only drawn between surveyed control points. The connections to stops still use the road/foot network. */
+function managedRoadParts(list, forceWalking) {
+  const parts = [];
+  let run = null;
+  for (let i = 0; i + 1 < list.length; i++) {
+    const a = list[i], b = list[i+1];
+    const fixed = a.s.role === '固定線控制點' && b.s.role === '固定線控制點';
+    const walking = forceWalking || (a.s.role !== '停車點' && a.s.mode === '步行');
+    if (!run || run.fixed !== fixed || run.walking !== walking) {
+      parts.push(run = {fixed, walking, items: [a]});
+    }
+    run.items.push(b);
+  }
+  return parts;
+}
+function managedRoad(list, forceWalking) {
+  const parts = managedRoadParts(list, forceWalking);
+  return { sections: parts.flatMap(({fixed, walking, items}) => {
+    const points = items.map(item => item.point);
+    if (fixed) return [{line: points, walking}];
+    const radii = items.map(item => item.s.wp ? 25 : null);
+    return (cachedRoad(JSON.stringify(['sheet-v1', walking, points, radii]), () => roadSections(points, walking, radii))?.sections || [])
+      .map(section => ({...section, walking}));
+  }) };
 }
 function RoadView(map) {
   let r = null, layer = null;
@@ -1088,12 +1135,11 @@ function RoadView(map) {
       if (!r || !layer) return;
       layer.clearLayers();
       const list = routeStops(r).flatMap(item => [item, ...(item.returnVia || [])]);
-      if (list.length < 2) return;
-      const road = roadFor(r, list);
-      if (!road) return;
+      const road = list.length < 2 ? null : roadFor(r, list);
+      const branchSections = r.managed ? walkingBranches(r).flatMap(list => managedRoad(list, true).sections) : [];
       const color = ROUTE_LINE[r.key] || r.color, zoom = map.getZoom();
-      for (const { line } of road.sections) {
-        L.polyline(line, { color, weight: 5, opacity: .9, interactive: false }).addTo(layer);
+      for (const { line, walking } of [...(road?.sections || []), ...branchSections]) {
+        L.polyline(line, { color: walking ? '#16764c' : color, dashArray: walking ? '7 7' : null, weight: walking ? 4 : 5, opacity: .9, interactive: false }).addTo(layer);
         let sinceArrow = 90;
         for (let k = 0; k < line.length - 1; k++) {
           const pa = map.project(line[k], zoom), pb = map.project(line[k + 1], zoom);
@@ -1117,10 +1163,10 @@ function RoadView(map) {
 }
 function routePins(layer, r, day, marks) {
   const pts = [];
-  routeStops(r).forEach(({ s, t, point }) => {
+  routeItems(r, day || routeDay()).forEach(({ s, t, point }) => {
     pts.push(point);
     if (s.wp) return;
-    const no = s.n == null ? (s.tk ? '廟' : '') : String(s.n).padStart(2, '0');
+    const no = s.role === '停車點' ? '停' : s.role === '只顯示' ? '景' : s.n == null ? (s.tk ? '廟' : '') : String(s.n).padStart(2, '0');
     L.marker(point, { zIndexOffset: 500, icon: L.divIcon({ className: 'pin-icon route-pin', html: `<span class="pin-dot">${no}</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
       .bindTooltip(s.name, { permanent: true, direction: 'right', offset: [13, 0], className: 'pin-name' })
       .on('click', () => t ? openSheet(Object.assign({}, t, { name: s.name }), day) : openSheet(spotObj(s), day)).addTo(layer);
@@ -1192,6 +1238,7 @@ const Guide = (() => {
     const pts = [];
     road.sections.forEach(({ line }) => line.forEach(p => { if (!pts.length || hav(pts[pts.length - 1], p) > 1) pts.push(p); }));
     if (pts.length < 2) return null;
+    if (r.managed && road.sections.some((section, i) => i > 0 && hav(road.sections[i-1].line.at(-1), section.line[0]) > 100)) return null;
     const lat0 = pts[0][0], k = 111320 * Math.cos(lat0 * Math.PI / 180);
     const xy = p => [(p[1] - pts[0][1]) * k, (p[0] - lat0) * 111320];
     const P = pts.map(xy), segs = [];
@@ -1391,18 +1438,18 @@ function RoutePanel(boxId, opts) {
     if (!list.length) { box.innerHTML = opts.empty(); return; }
     if (!list.some(x => x.r.key === route)) route = list[0].r.key;
     const cur = list.find(x => x.r.key === route), r = cur.r, today = byDay[day] || [];
-    const total = stopsOf(r, day).reduce((n, sec) => n + sec.stops.filter(x => !x.wp).length, 0);
+    const total = stopsOf(r, day).reduce((n, sec) => n + sec.stops.filter(x => !x.wp && x.role !== '只顯示' && x.role !== '停車點').length, 0);
     const secs = stopsOf(r).map(sec => `<div class="sec"><h3>${esc(sec.title)}</h3>${sec.stops.map(s => {
       const t = s.tk ? TEMPLES[s.tk] : null, hot = !!(t && today.includes(s.tk));
       if (s.wp || (s.extra && !t)) return '';
       const no = s.n == null ? (s.tk ? '廟' : '') : String(s.n).padStart(2, '0');
       const sub = t ? [[t.town, t.vil].filter(Boolean).join('／'), t.deity ? '主祀 ' + t.deity : ''].filter(Boolean).join('・') : '';
       const pic = t ? t.pic : stopView(s).pic;
-      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em class="act-link" data-act="${esc(t.key)}|${x.act}">${esc([x.date, x.text].filter(Boolean).join(' '))}${x.live ? `<i class="live">${esc(x.live)}</i>` : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
+      return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${routeRoleLabel(s) ? `<span>${esc(routeRoleLabel(s))}</span>` : ''}${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em class="act-link" data-act="${esc(t.key)}|${x.act}">${esc([x.date, x.text].filter(Boolean).join(' '))}${x.live ? `<i class="live">${esc(x.live)}</i>` : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
     }).join('')}</div>`).join('');
     box.style.setProperty('--rc', r.color);
     box.innerHTML = `<div class="rsel-row"><label for="${sel}">元宵路線</label><select id="${sel}" data-rsel>${list.map(x => `<option value="${x.r.key}"${x.r.key === route ? ' selected' : ''}>${esc(x.r.name)}（${x.n} 間活動廟宇）</option>`).join('')}</select></div>
-      <div class="rcard"><div style="display:flex;flex-direction:column;gap:4px"><span style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px"><span class="nm">${esc(r.name)}</span><span class="dm-link" data-zoom="${esc(r.dm)}">查看2027超級龜龜路線圖</span></span><span class="th">${esc(r.theme)}</span><span class="stat">${total} 站・${cur.n} 間活動廟宇</span></div>
+      <div class="rcard"><div style="display:flex;flex-direction:column;gap:4px"><span style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px"><span class="nm">${esc(r.name)}</span><span class="dm-link" data-zoom="${esc(r.dm)}">查看2027超級龜龜路線圖</span></span><span class="th">${esc(r.theme)}</span><span class="stat">${total} 站・${cur.n} 間活動廟宇</span>${r.managed ? '<span class="stat">實線：騎車　綠虛線：步行　景：保留圖釘、不畫線</span>' : ''}</div>
       ${secs}
       <button type="button" class="btn-line" data-routemap>${svg('map', 16)}路線地圖</button></div>`;
     if (opts.onShow) opts.onShow(r, day);
@@ -1461,7 +1508,7 @@ const Home = (() => {
     list: d => ROUTE_LIST().map(r => ({ r, n: activeIn(r, d) })).filter(x => x.n > 0),
     empty: () => Object.keys(byDay).length ? '' : '<div class="empty">正在讀取元宵活動資料…</div>'
   });
-  $('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; day = b.dataset.day; renderCal(); panel.render(); });
+  $('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; day = b.dataset.day; renderCal(); panel.render(); MapView.refresh(); });
   $('calPrev').addEventListener('click', () => { const ms = months(), i = ms.indexOf(month); if (i > 0) { month = ms[i - 1]; renderCal(); } });
   $('calNext').addEventListener('click', () => { const ms = months(), i = ms.indexOf(month); if (i < ms.length - 1) { month = ms[i + 1]; renderCal(); } });
   function render() { if (!day) pickDefault(); renderCal(); panel.render(); }
@@ -1469,6 +1516,7 @@ const Home = (() => {
 })();
 
 function applyTemples(rows) {
+  autoPlan = null;
   window.TEMPLE_ROWS = rows;   /* 集章卡直接沿用，不再另外讀取 */
   const list = rows.map(buildTemple).filter(keepPlace);
   const map = {}; byDay = {};
@@ -1898,6 +1946,23 @@ if (checkWindow()) {
   loadTemples();
 }
 setInterval(checkWindow, 60000);
+let lastRouteRefresh = Date.now(), refreshingRoutes = false;
+const liveRouteSignatures = {};
+async function refreshRouteSources() {
+  if (!checkWindow() || document.hidden || refreshingRoutes || Date.now() - lastRouteRefresh < 45000) return;
+  /* Do not change the route underneath active or open navigation; next opening uses the refreshed data. */
+  if (!$('rmap').hidden) return;
+  lastRouteRefresh = Date.now(); refreshingRoutes = true;
+  try {
+    await Promise.allSettled([['route', applyRoutes], ['temple', applyTemples], ['spot', rows => MapView.setData('spot', rows)]].map(async ([kind, apply]) => {
+      const rows = await loadRows(kind), signature = JSON.stringify(rows);
+      if (rows.length && liveRouteSignatures[kind] !== signature) { apply(rows); liveRouteSignatures[kind] = signature; }
+    }));
+  } finally { refreshingRoutes = false; }
+}
+document.addEventListener('visibilitychange', refreshRouteSources);
+window.addEventListener('focus', refreshRouteSources);
+setInterval(refreshRouteSources, 5 * 60000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
