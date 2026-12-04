@@ -129,6 +129,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .rmap .bar{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));background:var(--red);color:#fff}
 .rmap .bar b{font-size:17px}
 .rmap .bar button{margin-left:auto;width:40px;height:40px;border:0;border-radius:20px;background:#fff;color:var(--ink);display:flex;align-items:center;justify-content:center}
+.rmap .bar #rmapDl{width:auto;padding:0 14px;gap:6px;font:700 15px/1 var(--font);color:var(--red);white-space:nowrap}.rmap .bar #rmapDl+#rmapClose{margin-left:0}.rmap .bar #rmapDl:disabled{opacity:.6}.rmap .bar #rmapDl i{font-style:normal}.rmap .bar b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media (max-width:700px){.rmap .bar #rmapDl i{display:none}.rmap .bar #rmapDl{padding:0 12px}}
 .rmap #rmapBox{flex:1;position:relative;min-width:0}
 .rmap-body{flex:1;display:flex;min-height:0}
 #rmapSide{flex:none;width:38%;max-width:480px;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;background:#fff7ec;border-right:1px solid var(--line)}
@@ -331,7 +332,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 <div class="sheet" id="sheet" hidden></div>
 <div class="sheet act" id="act" hidden></div>
 <div class="zoom" id="zoom" hidden><img alt=""><button type="button" class="x" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-<div class="rmap" id="rmap" hidden><div class="bar"><b id="rmapTitle"></b><button type="button" id="rmapClose" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="rmap-body"><div id="rmapSide"></div><div id="rmapBox"><div class="g-card" id="gCard" hidden></div></div></div><div class="g-bar" id="gBar" hidden></div></div>
+<div class="rmap" id="rmap" hidden><div class="bar"><b id="rmapTitle"></b><button type="button" id="rmapDl"><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span>下載<i>路線圖</i></span></button><button type="button" id="rmapClose" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="rmap-body"><div id="rmapSide"></div><div id="rmapBox"><div class="g-card" id="gCard" hidden></div></div></div><div class="g-bar" id="gBar" hidden></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -1024,7 +1025,7 @@ function roadFor(r, list) {
   if (parts) {
     const got = parts.map(part => part.line ? { sections: [{ line: part.line }] } :
       cachedRoad(JSON.stringify([part.walking, true, part.points]), () => roadSections(part.points, part.walking)));
-    return { sections: got.flatMap(part => part?.sections ?? []) };
+    return { sections: got.flatMap(part => part?.sections ?? []), incomplete: got.some(part => !part || !part.sections) };
   }
   const walking = r.key === 'city';
   return cachedRoad(JSON.stringify([walking, true, waypoints]), () => roadSections(waypoints, walking));
@@ -1091,10 +1092,11 @@ function routePins(layer, r, day, marks) {
   });
   return pts;
 }
-let rmap = null, rlayer = null, rroad = null, rside = null, rday = '', rmarks = {};
+let rmap = null, rlayer = null, rroad = null, rside = null, rday = '', rmarks = {}, rcur = null;
 /* 路線地圖：左邊路線點位資訊（含路線下拉選單），右邊沿實際道路的路線地圖 */
 function drawRouteMap(r, day) {
   $('rmapTitle').textContent = r.name + '・路線地圖';
+  rcur = r;
   if (rlayer) rlayer.remove();
   rlayer = L.layerGroup().addTo(rmap);
   rroad.show(r, rlayer);
@@ -1133,6 +1135,215 @@ function openRouteMap(r, day) {
   rside.set(r.key);
   rside.render();
 }
+/* 下載路線圖：左邊廟宇資訊＋活動資訊，右邊路線地圖；點位名稱拉到地圖兩側、用引線連回點位，不重疊 */
+const RouteImage = (() => {
+  const FONT = "'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif";
+  const PAD = 40;
+  const loadImg = src => new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  function wrap(ctx, text, maxW) {
+    const out = []; let line = '';
+    for (const ch of String(text)) { if (ch === '\n') { out.push(line); line = ''; continue; } if (ctx.measureText(line + ch).width > maxW && line) { out.push(line); line = ch; } else line += ch; }
+    if (line) out.push(line);
+    return out.length ? out : [''];
+  }
+  function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  /* 路線上的廟宇（同一間合併編號） */
+  function temples(r) {
+    const map = new Map();
+    stopsOf(r).forEach(sec => sec.stops.forEach(s => {
+      const t = s.tk ? TEMPLES[s.tk] : null;
+      if (!t) return;
+      const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
+      if (!map.has(s.tk)) map.set(s.tk, { t, name: s.name, nos: [] });
+      if (!map.get(s.tk).nos.includes(no)) map.get(s.tk).nos.push(no);
+    }));
+    return [...map.values()];
+  }
+  /* 左邊：廟宇資訊＋活動資訊（沒有資料的欄位不顯示；不放倒數天數） */
+  function cardRows(t, day) {
+    const acts = routeActs(t, day).map(x => [x.date, x.text].filter(Boolean).join(' '));
+    return [['鄉市', t.town], ['村里', t.vil], ['主祀', t.deity], ['電話', t.tel], ['地址', t.addr], ['活動主題', t.theme], ['活動特色', t.feature], ['元宵日期', dayText(t.actDays)], ['活動內容', acts.join('\n')]].filter(x => x[1]);
+  }
+  /* 左邊廟宇卡片：依地圖高度決定欄數，字級放大到剛好填滿（不留白） */
+  const CW = 720;
+  let SC = 1;
+  const f = n => Math.round(n * SC);
+  function cardH(ctx, o, day) {
+    const kw = f(104), vw = CW - 36 - kw;
+    const rows = cardRows(o.t, day).map(([k, v]) => { ctx.font = `400 ${f(22)}px ${FONT}`; return [k, wrap(ctx, v, vw)]; });
+    return { rows, h: f(66) + rows.reduce((a, [, ls]) => a + ls.length * f(32), 0) + f(16) };
+  }
+  function split(ctx, list, day, n) {
+    const cards = list.map(o => ({ o, ...cardH(ctx, o, day) })), target = cards.reduce((a, c) => a + c.h + f(16), 0) / n, cols = [[]];
+    let y = 0;
+    cards.forEach(c => { if (y > 0 && y + c.h / 2 > target && cols.length < n) { cols.push([]); y = 0; } cols[cols.length - 1].push({ ...c, y }); y += c.h + f(16); });
+    return { cols, tall: Math.max(...cols.map(col => col.reduce((a, c) => a + c.h + f(16), -f(16)))) };
+  }
+  function placeCards(ctx, list, day, colH) {
+    SC = 1;
+    let n = 1; while (n < list.length && split(ctx, list, day, n).tall > colH) n++;
+    let best = 1;
+    for (let k = 1; k <= 1.8; k += .05) { SC = k; if (split(ctx, list, day, n).tall <= colH) best = k; else break; }
+    SC = best;
+    return split(ctx, list, day, n).cols;
+  }
+  function drawCards(ctx, cols, x0, y0) {
+    cols.forEach((col, ci) => col.forEach(({ o, rows, h, y: cy }) => {
+      const x = x0 + ci * (CW + 24), y = y0 + cy, kw = f(104);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ecd6b4'; ctx.lineWidth = 2; rr(ctx, x, y, CW, h, 16); ctx.fill(); ctx.stroke();
+      const no = o.nos.join('・'); ctx.font = `700 ${f(20)}px ${FONT}`; const bw = Math.max(f(40), ctx.measureText(no).width + 22), bh = f(34);
+      ctx.fillStyle = '#f2c46b'; ctx.strokeStyle = '#a8231b'; rr(ctx, x + 18, y + f(18), bw, bh, bh / 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#7a1712'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(no, x + 18 + bw / 2, y + f(18) + bh / 2);
+      ctx.textAlign = 'left'; ctx.font = `700 ${f(28)}px ${FONT}`; ctx.fillStyle = '#2a1a12'; ctx.fillText(o.name, x + 30 + bw, y + f(18) + bh / 2);
+      let yy = y + f(70);
+      rows.forEach(([k, ls]) => {
+        ctx.font = `400 ${f(21)}px ${FONT}`; ctx.fillStyle = '#9a7a55'; ctx.fillText(k, x + 20, yy + f(14));
+        ctx.font = `400 ${f(22)}px ${FONT}`; ctx.fillStyle = k === '活動內容' ? '#7a3a10' : '#2a1a12';
+        ls.forEach((l, n) => ctx.fillText(l, x + 20 + kw, yy + f(14) + n * f(32)));
+        yy += ls.length * f(32);
+      });
+    }));
+  }
+  const P = (ll, z) => L.CRS.EPSG3857.latLngToPoint(L.latLng(ll[0], ll[1]), z);
+  /* 地圖範圍：路線放大到 2000×2000 內，四周留給拉出來的名稱 */
+  function mapFrame(stops, road) {
+    const pts = stops.map(x => x.point).concat(road.sections.flatMap(s => s.line));
+    const box = z => { const ps = pts.map(p => P(p, z)), xs = ps.map(p => p.x), ys = ps.map(p => p.y); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+    let z = 18, b = box(z);
+    while (z > 8 && (b[2] - b[0] > 2000 || b[3] - b[1] > 2000)) { z -= .25; b = box(z); }
+    const MX = 330, MY = 200;
+    return { z, ox: b[0] - MX, oy: b[1] - MY, mw: Math.max(1500, b[2] - b[0] + MX * 2), mh: Math.max(1300, b[3] - b[1] + MY * 2), b, MX, MY };
+  }
+  async function drawMap(ctx, r, stops, road, F, mx, my) {
+    const { z, mw, mh } = F;
+    /* 地圖較寬時置中路線 */
+    const ox = (F.b[0] + F.b[2]) / 2 - mw / 2, oy = (F.b[1] + F.b[3]) / 2 - mh / 2;
+    const toXY = ll => { const p = P(ll, z); return [mx + p.x - ox, my + p.y - oy]; };
+    const tz = Math.min(19, Math.ceil(z)), sc = Math.pow(2, z - tz), ts = 256 * sc;
+    const jobs = [];
+    for (let tx = Math.floor(ox / ts); tx <= Math.floor((ox + mw) / ts); tx++) for (let ty = Math.floor(oy / ts); ty <= Math.floor((oy + mh) / ts); ty++)
+      jobs.push(loadImg(`https://${'abcd'[Math.abs(tx + ty) % 4]}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/${tz}/${tx}/${ty}.png?key=cb1_3qao_1_baf91fd3ee5516cb4c7af7dd`).then(im => ({ im, tx, ty })));
+    ctx.save(); ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip();
+    ctx.fillStyle = '#cfe3ea'; ctx.fillRect(mx, my, mw, mh);
+    (await Promise.all(jobs)).forEach(({ im, tx, ty }) => { if (im) ctx.drawImage(im, mx + tx * ts - ox, my + ty * ts - oy, ts + .5, ts + .5); });
+    /* 路線＋方向箭頭 */
+    const color = ROUTE_LINE[r.key] || r.color || '#2252a3';
+    const rpts = [];
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    road.sections.forEach(({ line }) => {
+      const q = line.map(toXY);
+      for (let k = 0; k < q.length - 1; k++) { const n = Math.ceil(Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]) / 14); for (let m = 0; m < n; m++) rpts.push([q[k][0] + (q[k + 1][0] - q[k][0]) * m / n, q[k][1] + (q[k + 1][1] - q[k][1]) * m / n]); }
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 12; ctx.globalAlpha = .8; ctx.beginPath(); q.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 7; ctx.stroke();
+      let since = 100;
+      for (let k = 0; k < q.length - 1; k++) {
+        const [ax, ay] = q[k], [bx, by] = q[k + 1], len = Math.hypot(bx - ax, by - ay);
+        since += len; if (since < 180 || len < 6) continue; since = 0;
+        ctx.save(); ctx.translate((ax + bx) / 2, (ay + by) / 2); ctx.rotate(Math.atan2(by - ay, bx - ax));
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-8, -8); ctx.lineTo(-3, 0); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
+    });
+    /* 點位（同一地點合併編號） */
+    const spots = [];
+    stops.forEach(({ s, t, point }) => {
+      const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
+      const same = spots.find(o => o.name === s.name && Math.abs(o.point[0] - point[0]) < 1e-4 && Math.abs(o.point[1] - point[1]) < 1e-4);
+      if (same) { if (!same.nos.includes(no)) same.nos.push(no); return; }
+      const [x, y] = toXY(point); spots.push({ name: s.name, temple: !!t, point, nos: [no], x, y });
+    });
+    /* 名稱拉開：純文字（白邊），往外找不重疊的位置，引線連回點位 */
+    const LH = 46, boxes = spots.map(o => [o.x - 12, o.y - 12, o.x + 12, o.y + 12]);
+    const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const inMap = q => q[0] >= mx + 10 && q[2] <= mx + mw - 10 && q[1] >= my + 10 && q[3] <= my + mh - 34;
+    const segs = [];
+    const cross = (p1, p2, p3, p4) => { const d = (a, b, c) => (c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0]); return d(p1, p2, p3) * d(p1, p2, p4) < 0 && d(p3, p4, p1) * d(p3, p4, p2) < 0; };
+    spots.slice().sort((a, b) => (b.temple - a.temple) || a.y - b.y).forEach(o => {
+      o.text = o.nos.join('・') + ' ' + o.name;
+      ctx.font = `${o.temple ? 900 : 700} ${o.temple ? 38 : 32}px ${FONT}`; o.w = ctx.measureText(o.text).width + 8; o.font = ctx.font;
+      let best = null, bestScore = 1e9;
+      for (let d = 34; d <= 460; d += 12) {
+        for (let k = 0; k < 24; k++) {
+          const a = k * Math.PI / 12, px = o.x + Math.cos(a) * d, py = o.y + Math.sin(a) * d;
+          const lx = Math.cos(a) > .2 ? px : Math.cos(a) < -.2 ? px - o.w : px - o.w / 2, ly = py - LH / 2;
+          const q = [lx - 3, ly - 2, lx + o.w + 3, ly + LH + 2];
+          if (!inMap(q) || boxes.some(b => hit(b, q))) continue;
+          const ex = Math.min(Math.max(o.x, lx), lx + o.w), ey = Math.min(Math.max(o.y, ly), ly + LH);
+          const n = segs.filter(sg => cross([o.x, o.y], [ex, ey], sg[0], sg[1])).length;
+          const onRoute = rpts.filter(([x, y]) => x > q[0] && x < q[2] && y > q[1] && y < q[3]).length;
+          const score = d + n * 400 + onRoute * 25;
+          if (score < bestScore) { bestScore = score; best = [lx, ly, ex, ey]; }
+        }
+        if (best && bestScore < d + 12) break;
+      }
+      if (!best) best = [o.x + 14, o.y - LH / 2, o.x + 14, o.y];
+      [o.lx, o.ly, o.ex, o.ey] = best;
+      boxes.push([o.lx - 3, o.ly - 2, o.lx + o.w + 3, o.ly + LH + 2]);
+      segs.push([[o.x, o.y], [o.ex, o.ey]]);
+    });
+    spots.forEach(o => {
+      if (Math.hypot(o.ex - o.x, o.ey - o.y) > 12) { ctx.strokeStyle = '#1d2b3a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.ex, o.ey); ctx.stroke(); }
+    });
+    spots.forEach(o => {
+      ctx.beginPath(); ctx.arc(o.x, o.y, o.temple ? 12 : 9, 0, Math.PI * 2); ctx.fillStyle = o.temple ? '#d1301f' : '#f0a23a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    });
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
+    spots.forEach(o => {
+      ctx.font = o.font; ctx.lineWidth = 9; ctx.strokeStyle = '#fff'; ctx.strokeText(o.text, o.lx + 4, o.ly + LH / 2 + 1);
+      ctx.fillStyle = o.temple ? '#b3211a' : '#1d2b3a'; ctx.fillText(o.text, o.lx + 4, o.ly + LH / 2 + 1);
+    });
+    ctx.restore();
+    ctx.font = `400 16px ${FONT}`; ctx.fillStyle = '#6b5446'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('© OpenStreetMap, © CARTO', mx + mw - 12, my + mh - 10); ctx.textAlign = 'left';
+  }
+  async function make(r, day) {
+    const stops = routeStops(r);
+    const road = roadFor(r, stops.flatMap(item => [item, ...(item.returnVia || [])]));
+    if (!road || road.incomplete || !road.sections || !road.sections.length) throw new Error('road');
+    const list = temples(r);
+    const c = document.createElement('canvas'), ctx = c.getContext('2d');
+    ctx.textBaseline = 'middle';
+    const F = mapFrame(stops, road);
+    const HEAD = 170, SUB = 76;
+    let cols = placeCards(ctx, list, day, F.mh - SUB - PAD);
+    /* 卡片比地圖高時加高地圖（多的高度給地圖，不留白） */
+    const need = Math.max(...cols.map(col => { const l = col[col.length - 1]; return l ? l.y + l.h : 0; })) + SUB + PAD;
+    if (need > F.mh) { F.mh = need; cols = placeCards(ctx, list, day, F.mh - SUB - PAD); }
+    const leftW = PAD + cols.length * (CW + 24) - 24 + PAD;
+    const W = leftW + F.mw, H = HEAD + F.mh;
+    c.width = W; c.height = H;
+    ctx.fillStyle = '#fff7ec'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#a8231b'; ctx.fillRect(0, 0, W, HEAD);
+    ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.font = `900 60px ${FONT}`; ctx.fillText('2027澎湖慶元宵・' + r.name, PAD, 64);
+    ctx.font = `500 30px ${FONT}`; ctx.fillStyle = '#ffe7c2'; ctx.fillText(r.theme || '', PAD, 128);
+    const total = stopsOf(r).reduce((a, sec) => a + sec.stops.filter(s => !s.extra).length, 0);
+    ctx.textAlign = 'right'; ctx.font = `500 28px ${FONT}`; ctx.fillStyle = '#fff'; ctx.fillText(`元宵節 2027/02/20・${total} 站・${list.length} 間活動廟宇`, W - PAD, 128); ctx.textAlign = 'left';
+    ctx.font = `700 30px ${FONT}`; ctx.fillStyle = '#a8231b'; ctx.fillText(`活動廟宇（${list.length} 間）`, PAD, HEAD + 38);
+    ctx.fillStyle = '#f2c46b'; ctx.fillRect(PAD, HEAD + 58, leftW - PAD * 2, 3);
+    drawCards(ctx, cols, PAD, HEAD + SUB);
+    await drawMap(ctx, r, stops, road, F, leftW, HEAD);
+    return c;
+  }
+  async function download() {
+    const btn = $('rmapDl'), r = rcur;
+    if (!r || btn.disabled) return;
+    btn.disabled = true; const old = btn.innerHTML; btn.querySelector('span').textContent = '製作中…';
+    try {
+      const c = await make(r, rday);
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      const name = `2027澎湖元宵_${r.name}路線圖.png`;
+      const file = new File([blob], name, { type: 'image/png' });
+      if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: name }); } catch (e) { }
+      } else {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      }
+    } catch (e) { alert('路線還在讀取，請稍後再按一次'); }
+    btn.innerHTML = old; btn.disabled = false;
+  }
+  $('rmapDl').addEventListener('click', download);
+  return { make };
+})();
 /* 路線引導（手機端）：照路線圖的道路走，目前位置、轉彎提示、語音、下一站 */
 const Guide = (() => {
   let on = false, r = null, path = null, watch = 0, lock = null, voice = true;
