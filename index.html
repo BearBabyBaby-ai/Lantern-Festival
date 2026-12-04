@@ -85,7 +85,15 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .sheet .tags .tag{font-size:12px;padding:1px 8px;border-radius:10px;background:var(--gold);color:var(--goldink);font-weight:700}
 .sheet .hd .tag{flex:none;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--gold);color:var(--goldink);font-weight:700}
 .sheet .hd .x{margin-left:auto;width:44px;height:44px;flex:none;border:0;border-radius:22px;background:#f4ece1;color:var(--ink);display:flex;align-items:center;justify-content:center}
-.sheet .pic{width:100%;height:200px;object-fit:cover;border-radius:12px}
+.sheet .pic{width:100%;height:200px;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.sheet .thumbs{display:flex;gap:6px;overflow-x:auto;margin-top:-4px}.sheet .thumbs img{flex:none;width:64px;height:48px;object-fit:cover;border-radius:6px;opacity:.7;cursor:pointer}.sheet .thumbs img.on{outline:2px solid var(--red);opacity:1}
+.lt-box{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.sheet .fields em.lt{display:block;max-width:100%;font-style:normal;font-size:13px;font-weight:500;padding:2px 9px;border-radius:8px;background:var(--goldsoft);color:var(--goldink);cursor:pointer}
+.sheet .fields em.lt .live{display:inline-block;white-space:nowrap;margin-left:6px;color:#d32f2f}
+.sheet .lks{display:flex;gap:10px}.sheet .lks a{flex:1}
+@media (max-width:820px){.sheet .lks{flex-direction:column}}
+.sheet .fb{height:48px;border-radius:24px;background:#fff;color:var(--red);border:1.5px solid var(--red);font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.act .dms{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .sheet .fields{border-top:1px solid var(--line)}
 .sheet .fields div{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
 .sheet .fields span{color:var(--muted)}
@@ -340,7 +348,7 @@ const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 const weekdayOf = k => { const [y, m, d] = k.split('/').map(Number); return new Date(y, m - 1, d).getDay(); };
 const SHEET_ID = '1LOr4_3ugTHvTIi4UIfgVz2atVFh2K32zh7YKrrHxTwk';
 const GIDS = { food: '1582663006', spot: '2085392869', temple: '2137991614', tide: '1122135459', forecast: '776158339' };
-const SHEET_NAMES = { food: '美食清單', spot: '景點', temple: '廟宇' };
+const SHEET_NAMES = { food: '美食清單', spot: '景點', temple: '廟宇', gov: '公務單位' };
 /* 配合單位只寫單位名稱時，對應的活動 */
 const GOV_ACT = { '文化局': '2027超級龜龜' };
 const IC = {
@@ -396,6 +404,7 @@ async function cachedRows(key, apply) {
   apply(await loadRows(key));
 }
 const driveId = u => (String(u || '').match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=|thumbnail\?id=)([\w-]{20,})/) || [])[1] || '';
+const driveIds = u => [...new Set(String(u || '').split(/[│｜|\n\s、，,]+/).map(driveId).filter(Boolean))];
 const picUrl = (id, w = 640) => id ? `https://lh3.googleusercontent.com/d/${id}=w${w}` : '';
 const num = v => { const n = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
 const navUrl = o => (o.lat != null && o.lng != null) ? `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}` : (o.mapUrl || (o.addr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.addr)}` : ''));
@@ -590,7 +599,7 @@ function buildTemple(r) {
     g.oDays = datesOf(LX.norm(gRanges[i] || ''));
     g.oT = (LX.norm(gTimes[i] || '').match(/\d{1,2}:\d{2}/g) || []).map(t => t.padStart(5, '0'));
     g.oDesc = gDescs[i] || '';
-    g.oDm = driveId(gDms[i] || '');
+    g.oDm = driveId(gDms[i] || ''); g.oDms = driveIds(gDms[i] || '');
     return g;
   });
   govs.forEach(g => {
@@ -616,8 +625,8 @@ function buildTemple(r) {
   /* 實際有活動的日子：各細項＋配合單位活動的日子合起來（沒有細項就用整體期間） */
   const actDays = [...new Set([...items.flatMap(it => it.days), ...govs.flatMap(g => g.days)])].sort();
   return { kind: 'temple', key: tkOf(r), name, town: clean(r['區域(鄉市)']), vil: clean(r['區域(村里)']), deity: clean(r['主祀']), addr: clean(r['地址']), tel: clean(r['電話']),
-    lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), mapUrl: clean(r['完整網址']) || clean(r['短網址']),
-    days, theme: clean(r['元宵主題']), feature: clean(r['元宵特色']), time: clean(r['元宵活動時間']), content: clean(r['元宵活動內容']), dm: driveId(r['元宵活動DM']), items, gov, govs, actDays: actDays.length ? actDays : days,
+    lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), pics: driveIds(r['圖資來源']), fb: clean(r['FB']), mapUrl: clean(r['完整網址']) || clean(r['短網址']),
+    days, theme: clean(r['元宵主題']), feature: clean(r['元宵特色']), time: clean(r['元宵活動時間']), content: clean(r['元宵活動內容']), dm: driveId(r['元宵活動DM']), dms: driveIds(r['元宵活動DM']), items, gov, govs, actDays: actDays.length ? actDays : days,
     history: clean(r['廟宇史蹟']), legend: clean(r['傳說']) };
 }
 /* 路線列表的活動：每一項各自標日期（同詳細資訊），依日期排序；配合單位（例：文化局-2027超級龜龜）照它的日子標 */
@@ -666,6 +675,8 @@ function templeDmKeys(t) {
 }
 function dmOf(names) { for (const n of names) { const id = DMS[dmNorm(n)]; if (id) return picUrl(id, 2000); } return ''; }
 const govDm = g => g.oDm ? picUrl(g.oDm, 2000) : g.act ? dmOf([g.act, g.unit + '-' + g.act]) : '';   /* 政府活動DM 欄優先 */
+const govDms = g => g.oDms && g.oDms.length ? g.oDms.map(id => picUrl(id, 2000)) : [govDm(g)].filter(Boolean);
+const itemDms = (t, it) => it.gov ? govDms(it.gov) : t.dms && t.dms.length ? t.dms.map(id => picUrl(id, 2000)) : [itemDm(t, it)].filter(Boolean);
 const itemDm = (t, it) => it.gov ? govDm(it.gov) : t.dm ? picUrl(t.dm, 2000) : dmOf(templeDmKeys(t).flatMap(k => [k + '-' + it.title, k + '-' + it.name, k]));
 const dmWrap = (text, url) => url ? `<span class="dm-link" data-zoom="${esc(url)}">${text}</span>` : text;
 function govHtml(t) { return `<span class="lx-box">${t.govs.map(g => `<span class="lx-row"><span class="lx">${dmWrap(esc(g.act ? g.unit + '-' + g.act : g.unit), govDm(g))}</span></span>`).join('')}</span>`; }
@@ -685,7 +696,10 @@ function itemsHtml(t, day) {
   return `<span class="lx-box">${timed.map(it => `<span class="lx-row">${one(it)}</span>`).join('')}${plain.length ? `<span class="lx-row lx-inline">${plain.map(one).join('')}</span>` : ''}</span>`;
 }
 function templeFields(t, day) {
-  return [['鄉市／村里', [t.town, t.vil].filter(Boolean).join('／')], ['主祀', t.deity], ['元宵主題', t.theme], ['元宵特色', t.feature], ['元宵日期', dayText(t.actDays)], ['元宵活動時間', t.time], ['活動內容', t.items.length ? { html: itemsHtml(t, day) } : ''], ['配合單位', t.gov ? { html: govHtml(t) } : ''], ['地址', t.addr], ['廟宇史蹟', t.history], ['傳說', t.legend]].filter(x => x[1]);
+  /* 鄉市、村里、主祀、電話、地址、活動主題、活動特色、元宵日期、活動內容、廟宇史蹟（沒資料的不顯示） */
+  const acts = routeActs(t, day);
+  const actHtml = acts.map(x => `<em class="lt act-link${x.kind === 'g' ? ' g' : ''}" data-act="${esc(t.key + '|' + x.act)}">${esc([x.date, x.text].filter(Boolean).join(' '))}${x.live ? `<span class="live">${esc(x.live)}</span>` : ''}</em>`).join('');
+  return [['鄉市', t.town], ['村里', t.vil], ['主祀', t.deity], ['電話', t.tel], ['地址', t.addr], ['活動主題', t.theme], ['活動特色', t.feature], ['元宵日期', dayText(t.actDays)], ['活動內容', acts.length ? { html: `<span class="lt-box">${actHtml}</span>` } : ''], ['廟宇史蹟', t.history]].filter(x => x[1]);
 }
 
 /* ---------- 詳細資訊 ---------- */
@@ -696,10 +710,11 @@ function openSheet(o, day) {
   const url = navUrl(o);
   $('sheet').innerHTML = `<div class="box" role="dialog" aria-label="詳細資訊">
     <div class="hd"><b>${esc(o.name)}</b>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>${tags.length > 1 ? `<div class="tags">${tags.map(x => `<span class="tag">${esc(x)}</span>`).join('')}</div>` : ''}
-    ${o.pic ? `<img class="pic" src="${esc(picUrl(o.pic, 1000))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+    ${o.pic ? `<img class="pic" id="sheetPic" src="${esc(picUrl(o.pic, 1000))}" data-zoom="${esc(picUrl(o.pic, 2000))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+    ${(o.pics || []).length > 1 ? `<div class="thumbs">${o.pics.map((id, i) => `<img${i ? '' : ' class="on"'} src="${esc(picUrl(id, 200))}" data-pic="${esc(id)}" alt="" referrerpolicy="no-referrer">`).join('')}</div>` : ''}
     <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v && v.html ? v.html : esc(v)}</b></div>`).join('')}</div>
     ${o.kind === 'spot' && spotTideKind(o.name) ? '<div class="spot-tide" id="spotTide" hidden></div>' : ''}
-    ${url ? `<a class="nav" href="${esc(url)}" target="_blank" rel="noopener">${svg('nav', 18)}導航</a>` : ''}
+    ${o.fb || url ? `<div class="lks">${o.fb ? `<a class="fb" href="${esc(o.fb)}" target="_blank" rel="noopener">FB</a>` : ''}${url ? `<a class="nav" href="${esc(url)}" target="_blank" rel="noopener">${svg('nav', 18)}導航</a>` : ''}</div>` : ''}
   </div>`;
   $('sheet').hidden = false;
   history.pushState({ v: currentView, layer: 'sheet' }, '');
@@ -755,10 +770,10 @@ function openAct(ref, day, place) {
   const [key, id] = ref.split('|'), t = TEMPLES[key]; if (!t) return;
   const gname = g => g.act ? g.unit + '-' + g.act : g.unit;
   let title, days, time, desc, dm, unit = '';
-  if (id[0] === 'g') { const g = t.govs[+id.slice(1)]; if (!g) return; title = g.act || g.unit; days = g.days; time = t.time; desc = ''; dm = govDm(g); unit = g.unit; }
+  if (id[0] === 'g') { const g = t.govs[+id.slice(1)]; if (!g) return; title = g.act || g.unit; days = g.days; time = t.time; desc = ''; dm = govDms(g); unit = g.unit; }
   else {
     const it = t.items[+id.slice(1)]; if (!it) return;
-    title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeOf(it, t.time); desc = it.desc; dm = itemDm(t, it);
+    title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeOf(it, t.time); desc = it.desc; dm = itemDms(t, it);
     unit = it.gov ? it.gov.unit : '';
     /* 廟方活動（元宵活動內容有資料）：說明每個「。」斷行，最後加註 */
     if (!it.gov && t.content) desc = { html: [...esc(desc || it.name).split(/(?<=。)/).map(x => x.trim()).filter(Boolean), '<span style="color:#d32f2f">(以廟方實際提供資訊為準)</span>'].join('<br>') };
@@ -768,7 +783,7 @@ function openAct(ref, day, place) {
   $('act').innerHTML = `<div class="box ${unit ? 'g' : 't'}" role="dialog" aria-label="活動說明">
     <div class="hd"><b>${esc(title)}</b>${live ? `<i class="lx-live">${esc(live)}</i>` : ''}<button type="button" class="x" aria-label="關閉">${svg('close', 20)}</button></div>
     <div class="fields">${fields.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v && v.html ? v.html : esc(v)}</b></div>`).join('')}</div>
-    ${dm ? `<img class="dm" src="${esc(dm)}" data-zoom="${esc(dm)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+    ${dm && dm.length ? `<div class="dms">${dm.map(u => `<img class="dm" src="${esc(u)}" data-zoom="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')}</div>` : ''}
   </div>`;
   $('act').hidden = false;
   history.pushState({ v: currentView, layer: 'act' }, '');
@@ -788,6 +803,8 @@ function closeLayers() {
 $('sheet').addEventListener('click', e => {
   const ac = e.target.closest('[data-act]');
   if (ac) return openAct(ac.dataset.act, Home.day(), ($('sheet').querySelector('.hd b') || {}).textContent);
+  const th = e.target.closest('[data-pic]');
+  if (th) { const m = $('sheetPic'); if (m) { m.src = picUrl(th.dataset.pic, 1000); m.dataset.zoom = picUrl(th.dataset.pic, 2000); } th.parentNode.querySelectorAll('img').forEach(x => x.classList.toggle('on', x === th)); return; }
   const z = e.target.closest('[data-zoom]');
   if (z) { $('zoom').querySelector('img').src = z.dataset.zoom; $('zoom').hidden = false; history.pushState({ v: currentView, layer: 'zoom' }, ''); return; }
   if (e.target === $('sheet') || e.target.closest('.x')) history.back();
@@ -840,9 +857,9 @@ function routeTowns(r) {
   return set;
 }
 /* 路線站點的照片、地址、說明、座標：直接用原表景點（sk＝景點名稱＠村里）；原表沒有的點才用 data.js 的座標 */
-const SPOTS = {};
+const SPOTS = {}, GOVS = {};   /* 路線站點：景點；景點沒有的（遊客中心、展館等）到公務單位找 */
 function stopView(s) {
-  const p = s.sk ? SPOTS[s.sk] : null;
+  const p = s.sk ? (SPOTS[s.sk] || GOVS[s.sk]) : null;
   if (!p) return { ...s, place: '', addr: '', desc: '', pic: '', lat: s.lat ?? null, lng: s.lng ?? null };
   return { ...s, place: [p.town, p.vil].filter(Boolean).join('／'), addr: p.addr, desc: p.desc, pic: p.pic, lat: p.lat, lng: p.lng };
 }
@@ -1460,7 +1477,13 @@ const MapView = (() => {
   }
   async function load() {
     if (loaded) return; loaded = true;
-    await Promise.all(['food', 'spot'].map(k => cachedRows(k, rows => setData(k, rows)).catch(() => { })));
+    await Promise.all([...['food', 'spot'].map(k => cachedRows(k, rows => setData(k, rows)).catch(() => { })),
+      cachedRows('gov', rows => {
+        Object.keys(GOVS).forEach(x => delete GOVS[x]);
+        rows.forEach(r => { const name = clean(r['名稱']); if (!name) return; const town = clean(r['區域(鄉市)']), vil = clean(r['區域(村里)']), k = name + '@' + vil;
+          if (!GOVS[k]) GOVS[k] = { kind: 'spot', name, town, vil, addr: clean(r['地址']), desc: clean(r['簡易說明']), lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), mapUrl: clean(r['完整網址']) || clean(r['短網址']) }; });
+        Home.render(); if (currentView === 'map') render();
+      }).catch(() => { })]);
   }
   const catOf = o => CATS.find(c => c.k === o.kind);
   function filtered() {
