@@ -1395,9 +1395,9 @@ const Home = (() => {
     let html = WEEK.map(w => `<div class="wk">${w}</div>`).join('');
     for (let i = 0; i < first; i++) html += '<div class="d"></div>';
     for (let d = 1; d <= dim; d++) {
-      /* 過期的日期不標示 */
+      /* 過期的日期不標示；載入時不標示選取（顯示元宵節當天的資料），手點日期後才標示 */
       const k = `${month}/${String(d).padStart(2, '0')}`, n = k < taipeiToday() ? 0 : (byDay[k] || []).length;
-      html += n ? `<button type="button" class="d${k === day ? ' on' : ''}" data-day="${k}">${d}<small>${n} 間</small></button>` : `<div class="d">${d}</div>`;
+      html += n ? `<button type="button" class="d${picked && k === day ? ' on' : ''}" data-day="${k}">${d}<small>${n} 間</small></button>` : `<div class="d">${d}</div>`;
     }
     $('cal').innerHTML = html;
   }
