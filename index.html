@@ -626,8 +626,8 @@ const mdText = days => dayText(days).replace(/\d{4}\//g, '');
    結束日在今天之前＝已結束（列表不顯示）；今天是活動日＝進行中（有期間寫「進行中・至 MM/DD」）；
    今天不是活動日就看下一個活動日：明天開始／後天開始／N 天後開始（不限天數） */
 const dayDiff = (a, b) => Math.round((Date.parse(b.replace(/\//g, '-') + 'T00:00:00Z') - Date.parse(a.replace(/\//g, '-') + 'T00:00:00Z')) / 86400000);
-/* 倒數、進行中以首頁月曆選的日期判斷（沒選才用今天）；已結束不顯示仍以實際的今天判斷 */
-const statusBase = () => { try { return (Home.day && Home.day()) || taipeiToday(); } catch (e) { return taipeiToday(); } };
+/* 倒數、進行中：載入時以實際的今天判斷（月曆預設停在元宵節當天不算）；手點月曆日期後改以點的日期判斷；已結束不顯示一律看實際的今天 */
+const statusBase = () => { try { return (Home.picked() && Home.day()) || taipeiToday(); } catch (e) { return taipeiToday(); } };
 function actStatus(days) {
   const k = statusBase();
   if (!days || !days.length) return null;
@@ -1375,7 +1375,7 @@ function RoutePanel(boxId, opts) {
 const LANTERN_DAY = '2027/02/20';   /* 元宵節 */
 const ROUTE_LIST = () => ROUTE_ORDER.map(k => ROUTES.find(r => r.key === k)).filter(Boolean);
 const Home = (() => {
-  let day = '', month = '';
+  let day = '', month = '', picked = false;
   const months = () => [...new Set(Object.keys(byDay).map(k => k.slice(0, 7)))].sort();
   function pickDefault() {
     const keys = Object.keys(byDay).sort();
@@ -1406,11 +1406,11 @@ const Home = (() => {
     list: d => ROUTE_LIST().map(r => ({ r, n: activeIn(r, d) })).filter(x => x.n > 0),
     empty: () => Object.keys(byDay).length ? '' : '<div class="empty">正在讀取元宵活動資料…</div>'
   });
-  $('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; day = b.dataset.day; renderCal(); panel.render(); });
+  $('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; day = b.dataset.day; picked = true; renderCal(); panel.render(); });
   $('calPrev').addEventListener('click', () => { const ms = months(), i = ms.indexOf(month); if (i > 0) { month = ms[i - 1]; renderCal(); } });
   $('calNext').addEventListener('click', () => { const ms = months(), i = ms.indexOf(month); if (i < ms.length - 1) { month = ms[i + 1]; renderCal(); } });
   function render() { if (!day) pickDefault(); renderCal(); panel.render(); }
-  return { render, day: () => day };
+  return { render, day: () => day, picked: () => picked };
 })();
 
 function applyTemples(rows) {
