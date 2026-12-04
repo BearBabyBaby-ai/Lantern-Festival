@@ -626,11 +626,14 @@ const mdText = days => dayText(days).replace(/\d{4}\//g, '');
    結束日在今天之前＝已結束（列表不顯示）；今天是活動日＝進行中（有期間寫「進行中・至 MM/DD」）；
    今天不是活動日就看下一個活動日：明天開始／後天開始／N 天後開始（不限天數） */
 const dayDiff = (a, b) => Math.round((Date.parse(b.replace(/\//g, '-') + 'T00:00:00Z') - Date.parse(a.replace(/\//g, '-') + 'T00:00:00Z')) / 86400000);
+/* 倒數、進行中以首頁月曆選的日期判斷（沒選才用今天）；已結束不顯示仍以實際的今天判斷 */
+const statusBase = () => { try { return (Home.day && Home.day()) || taipeiToday(); } catch (e) { return taipeiToday(); } };
 function actStatus(days) {
-  const k = taipeiToday();
+  const k = statusBase();
   if (!days || !days.length) return null;
   const s = days[0], e = days[days.length - 1];
-  if (e < k) return { past: true };
+  if (e < taipeiToday()) return { past: true };
+  if (e < k) return { text: '' };
   if (days.includes(k)) return { text: s !== e ? `進行中・至 ${e.slice(5)}` : '進行中' };
   const n = days.find(d => d > k), d = dayDiff(k, n);
   return { text: d === 1 ? '明天開始' : d === 2 ? '後天開始' : `${d} 天後開始` };
