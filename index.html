@@ -995,7 +995,7 @@ function huxiRoadParts(list, points) {
 function roadStoreKey(cacheKey) {
   let hash = 0;
   for (let i = 0; i < cacheKey.length; i++) hash = (hash * 31 + cacheKey.charCodeAt(i)) | 0;
-  return 'lanternRoad1:' + hash + ':' + cacheKey.length;
+  return 'lanternRoad2:' + hash + ':' + cacheKey.length;
 }
 function loadStoredRoad(cacheKey) {
   try {
