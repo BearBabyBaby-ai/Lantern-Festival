@@ -885,6 +885,12 @@ const qianhaiCrabPoint = [23.5893395, 119.6635348];
 const qianhaiCoastRoad = [[23.5907044, 119.6687208], [23.5908213, 119.6686186], [23.5909148, 119.6683733], [23.5909148, 119.6681945], [23.5908213, 119.6677602], [23.5907044, 119.6672237], [23.5905875, 119.6666617], [23.5904940, 119.6657420], [23.5904238, 119.6652566], [23.5903303, 119.6650777], [23.5901666, 119.6649244], [23.5898860, 119.6646434], [23.5896055, 119.6645157], [23.5892781, 119.6644135], [23.5891145, 119.6641836], [23.5890911, 119.6638515], [23.5891846, 119.6634427], [23.5893015, 119.6631361], [23.5892314, 119.6629317], [23.5893015, 119.6623697], [23.5894184, 119.6619354], [23.5896288, 119.6615522], [23.5892197, 119.6611434], [23.5888339, 119.6613223], [23.5882493, 119.6616033], [23.5877817, 119.6616161], [23.5875128, 119.6613414], [23.5872498, 119.6612201], [23.5870218, 119.6609454], [23.5868757, 119.6605942], [23.5869517, 119.6602429], [23.5867062, 119.6600193], [23.5864139, 119.6597958], [23.5859813, 119.6595595]];
 const qianhaiEastJunction = qianhaiCoastRoad[0];
 const qianhaiWestJunction = qianhaiCoastRoad.at(-1);
+/* 馬公郊區 07 → 08：從澎205轉入石泉朱王廟西側巷道，再接廟前道路。 */
+const shiquanWestApproach = [
+  [23.5559134, 119.5936028],
+  [23.5553504, 119.5937556],
+  [23.5552225, 119.5938361],
+];
 const routeRoadConstraints = new Map([
   [aimenParkingApproach, { radius: 20, bearing: '' }],
   [aimenWestRoad, { radius: 20, bearing: '' }],
@@ -892,6 +898,7 @@ const routeRoadConstraints = new Map([
   [qianhaiEastJunction, { radius: 20, bearing: '' }],
   [qianhaiWestJunction, { radius: 20, bearing: '' }],
 ]);
+for (const point of shiquanWestApproach) routeRoadConstraints.set(point, { radius: 9, bearing: '' });
 async function fetchRoad(points, walking, mainland) {
   const coords = points.map(([lat, lng]) => lng.toFixed(7) + ',' + lat.toFixed(7)).join(';');
   const base = walking ? 'https://routing.openstreetmap.de/routed-foot/' : 'https://routing.openstreetmap.de/routed-car/';
@@ -1026,6 +1033,11 @@ function cachedRoad(cacheKey, request) {
 }
 function roadFor(r, list) {
   const waypoints = list.map(item => item.point);
+  if (r.key === 'suburb') {
+    const temple = list.findIndex((item, i) => item.s?.tk === '石泉朱王廟@石泉里' &&
+      list[i - 1]?.s?.tk === '案山-北極殿@案山里');
+    if (temple > 0) waypoints.splice(temple, 0, ...shiquanWestApproach);
+  }
   const parts = r.key === 'east' ? huxiRoadParts(list, waypoints) : r.key === 'north' ? northRoadParts(list, waypoints) : null;
   if (parts) {
     const got = parts.map(part => part.line ? { sections: [{ line: part.line }] } :
