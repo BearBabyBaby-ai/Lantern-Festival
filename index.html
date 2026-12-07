@@ -503,7 +503,10 @@ const keepPlace = o => !!o && !HIDE_TOWN.includes(o.town) && !ISLAND.test([o.vil
 /* ---------- 廟宇資料 ---------- */
 const TEMPLES = {};   /* 廟宇鍵（名稱＠座標）→ 資料；同名廟宇用座標區分 */
 let byDay = {};       /* 日期 → 活動廟宇鍵 */
-const tkOf = r => `${clean(r['廟宇名稱'])}@${clean(r['區域(村里)'])}`;   /* 同名廟宇用村里區分（路線 data.js 的 tk 同一規則） */
+const tkOf = r => {
+  const name = clean(r['廟宇名稱']), village = clean(r['區域(村里)']);
+  return `${name === '朱王廟' && village === '石泉里' ? '石泉朱王廟' : name}@${village}`;
+};   /* 同名廟宇用村里區分（路線 data.js 的 tk 同一規則） */
 /* 新增廟宇：用名稱找（同名時取有元宵日期的那間） */
 const extraKey = x => { const hit = Object.values(TEMPLES).filter(t => t.name === x.name); return ((hit.find(t => t.days.length) || hit[0]) || {}).key || ''; };
 /* ---------- 元宵活動內容：細項解析 ----------
@@ -650,9 +653,10 @@ function actStatus(days) {
   return { text: d === 1 ? '明天開始' : d === 2 ? '後天開始' : `${d} 天後開始` };
 }
 const liveOn = (t, it) => { const st = actStatus(it.days); return st && st.text ? st.text : ''; };
+const templeItemTime = (it, templeTime) => LX.timeOf(it, it.gov?.oDays.length ? '' : templeTime);
 function routeActs(t, day) {
   const gname = g => g.act ? g.unit + '-' + g.act : g.unit;
-  const list = [...t.items.map((it, i) => ({ act: 'i' + i, kind: it.gov ? 'g' : 't', days: it.days, live: liveOn(t, it, day), date: LX.dayLabel(it) || mdText(it.days), text: [it.gov ? gname(it.gov) : it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' ') })),
+  const list = [...t.items.map((it, i) => ({ act: 'i' + i, kind: it.gov ? 'g' : 't', days: it.days, live: liveOn(t, it, day), date: LX.dayLabel(it) || mdText(it.days), text: [it.gov ? gname(it.gov) : it.title, templeItemTime(it, t.time)].filter(Boolean).join(' ') })),
     ...t.govs.map((g, i) => [g, i]).filter(([g]) => !g.item).map(([g, i]) => ({ act: 'g' + i, kind: 'g', days: g.days, live: liveOn(t, { days: g.days }, day), date: mdText(g.days), text: gname(g) }))];
   return list.filter(x => x.days.length && !(actStatus(x.days) || {}).past).sort((x, y) => x.days[0].localeCompare(y.days[0]) || x.days[x.days.length - 1].localeCompare(y.days[y.days.length - 1]));
 }
@@ -690,7 +694,7 @@ function actChip(ref, kind, date, status, text, tag = 'span') {
 function itemsHtml(t, day) {
   const one = it => {
     const off = day && !it.days.includes(day), live = liveOn(t, it);
-    return actChip(`${t.key}|i${t.items.indexOf(it)}`, it.gov ? 'g' : 't', LX.dayLabel(it) || mdText(it.days), off ? '非本日' : live, [it.gov ? it.gov.act || it.title : it.title, LX.timeOf(it, t.time)].filter(Boolean).join(' '));
+    return actChip(`${t.key}|i${t.items.indexOf(it)}`, it.gov ? 'g' : 't', LX.dayLabel(it) || mdText(it.days), off ? '非本日' : live, [it.gov ? it.gov.act || it.title : it.title, templeItemTime(it, t.time)].filter(Boolean).join(' '));
   };
   const items = t.items.filter(it => !(actStatus(it.days) || {}).past);
   const has = it => LX.dayLabel(it) || LX.timeLabel(it) || it.days.length;
@@ -775,7 +779,7 @@ function openAct(ref, day, place) {
   if (id[0] === 'g') { const g = t.govs[+id.slice(1)]; if (!g) return; title = g.act || g.unit; days = g.days; time = t.time; desc = ''; dm = govDms(g); unit = g.unit; }
   else {
     const it = t.items[+id.slice(1)]; if (!it) return;
-    title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = LX.timeOf(it, t.time); desc = it.desc; dm = itemDms(t, it);
+    title = it.gov ? (it.gov.act || it.title) : it.title; days = it.days; time = templeItemTime(it, t.time); desc = it.desc; dm = itemDms(t, it);
     unit = it.gov ? it.gov.unit : '';
     /* 廟方活動（元宵活動內容有資料）：說明每個「。」斷行，最後加註 */
     if (!it.gov && t.content) desc = { html: [...esc(desc || it.name).split(/(?<=。)/).map(x => x.trim()).filter(Boolean), '<span style="color:#d32f2f">(以廟方實際提供資訊為準)</span>'].join('<br>') };
