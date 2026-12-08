@@ -58,6 +58,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .route-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink)}
 .route-key span{display:inline-flex;align-items:center;gap:6px}
 .route-key i{width:18px;border-top:4px solid var(--segment);border-radius:2px}
+.route-key svg{width:18px;height:18px}
 .map-route-key{position:absolute;bottom:12px;left:12px;z-index:600;background:#fff;padding:7px 10px;border:1px solid var(--line);border-radius:8px;pointer-events:none}
 .rmap.guiding .map-route-key{display:none}
 .sec{display:flex;flex-direction:column}
@@ -161,6 +162,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .pin-icon.route-pin .pin-dot{--pin:#0b3954;font-size:11px}
 .route-arrow{background:none;border:none;pointer-events:none}
 .route-arrow svg{width:18px;height:18px;fill:#fff;stroke:#0b3954;stroke-width:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.route-paw svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 1px #fff)}
 .pin.hot{background:var(--gold);border-color:var(--red);color:var(--goldink)}
 /* 地圖 */
 .mq{-webkit-appearance:none;appearance:none;flex:none;height:50px;padding:0 16px;border:1px solid #cfe4ea;border-radius:14px;background:#fff;font-size:16px;color:var(--ink);width:100%}
@@ -644,7 +646,8 @@ function buildTemple(r) {
   /* 實際有活動的日子：各細項＋配合單位活動的日子合起來（沒有細項就用整體期間） */
   const actDays = [...new Set([...items.flatMap(it => it.days), ...govs.flatMap(g => g.days)])].sort();
   return { kind: 'temple', key: tkOf(r), name, town: clean(r['區域(鄉市)']), vil: clean(r['區域(村里)']), deity: clean(r['主祀']), addr: clean(r['地址']), tel: clean(r['電話']),
-    lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), pics: driveIds(r['圖資來源']), fb: clean(r['FB']), mapUrl: clean(r['完整網址']) || clean(r['短網址']),
+    lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), pics: driveIds(r['圖資來源']), fb: clean(r['FB']),
+    shortUrl: clean(r['短網址']), mapUrl: clean(r['完整網址']) || clean(r['短網址']),
     days, theme: clean(r['元宵主題']), feature: clean(r['元宵特色']), time: clean(r['元宵活動時間']), content: clean(r['元宵活動內容']), dm: driveId(r['元宵活動DM']), dms: driveIds(r['元宵活動DM']), items, gov, govs, actDays: actDays.length ? actDays : days,
     history: clean(r['廟宇史蹟']), legend: clean(r['傳說']) };
 }
@@ -890,6 +893,32 @@ function spotObj(s) {
 }
 /* 路線道路繪製：與澎湖美食推薦相同（沿道路、方向箭頭、編號圖釘） */
 const ROUTE_LINE = { city: '#2252a3', suburb: '#6b4394', north: '#855905', south: '#aa3e23', east: '#08725f' };
+const WALK_COLOR = '#16764C';
+const PAW_PATH = 'M12 10.3c2.1 0 2.8 2.6 4.5 4 1.4 1.2 3.2 2.2 3.2 4.4 0 2-1.7 3.3-3.6 3.3-1.6 0-2.7-.9-4.1-.9s-2.5.9-4.1.9c-1.9 0-3.6-1.3-3.6-3.3 0-2.2 1.8-3.2 3.2-4.4 1.7-1.4 2.4-4 4.5-4zM1.3 8.1c1-.8 2.7-.1 3.6 1.5s.8 3.4-.3 4.1c-1.1.7-2.7 0-3.6-1.6-.9-1.5-.8-3.3.3-4zM6 2.9C7.3 2.5 8.7 4 9.2 6s-.1 3.8-1.4 4.1c-1.3.4-2.7-1.1-3.2-3.1S4.7 3.2 6 2.9zM18 2.9c1.3.3 1.9 2.1 1.4 4.1s-1.9 3.5-3.2 3.1c-1.3-.3-1.9-2.1-1.4-4.1s1.9-3.5 3.2-3.1zM22.7 8.1c1.1.7 1.2 2.5.3 4-.9 1.6-2.5 2.3-3.6 1.6-1.1-.7-1.2-2.5-.3-4.1.9-1.6 2.6-2.3 3.6-1.5z';
+const pawSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="' + WALK_COLOR + '" d="' + PAW_PATH + '"/></svg>';
+function pawLocations(points, spacing, drawn) {
+  const positions = [];
+  let next = spacing / 2, total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1], [bx, by] = points[i], dx = bx - x, dy = by - y;
+    const length = Math.hypot(dx, dy);
+    if (!length) continue;
+    while (next <= length) {
+      positions.push([x + dx * next / length, y + dy * next / length]);
+      next += spacing;
+    }
+    next -= length;
+    total += length;
+  }
+  if (!positions.length && total > 2) {
+    positions.push(points[Math.floor(points.length / 2)]);
+  }
+  return positions.filter(([x, y]) => {
+    if (drawn.some(([px, py]) => Math.hypot(px - x, py - y) < spacing * .5)) return false;
+    drawn.push([x, y]);
+    return true;
+  });
+}
 const NORTH_DISTRICTS = {
   magong: { label: '馬公', color: '#6D3F98' },
   huxi: { label: '湖西', color: '#255CB0' },
@@ -926,9 +955,9 @@ function northDistrict([lat, lng]) {
   return 'magong';
 }
 function routeKey(r) {
-  if (r.key !== 'north') return '';
-  return Object.values(NORTH_DISTRICTS).map(({ label, color }) =>
-    '<span><i style="--segment:' + color + '"></i>' + label + '</span>').join('');
+  const districts = r.key === 'north' ? Object.values(NORTH_DISTRICTS).map(({ label, color }) =>
+    '<span><i style="--segment:' + color + '"></i>' + label + '</span>').join('') : '';
+  return districts + (r.walkAll || r.walks?.length ? '<span>' + pawSvg + '步行</span>' : '');
 }
 function northCrossings(a, b) {
   const dy = b[0] - a[0], dx = b[1] - a[1], cuts = [0, 1], eps = 1e-8;
@@ -944,9 +973,12 @@ function northCrossings(a, b) {
 }
 function coloredRoadSections(r, sections) {
   const color = ROUTE_LINE[r.key] || r.color;
-  if (r.key !== 'north') return sections.map(({ line }) => ({ line, color }));
   const colored = [];
-  for (const { line } of sections) {
+  for (const { line, walking } of sections) {
+    if (walking || r.key !== 'north') {
+      colored.push({ line, walking, color: walking ? WALK_COLOR : color });
+      continue;
+    }
     let part = null;
     for (let i = 1; i < line.length; i++) {
       if (line[i][0] === line[i - 1][0] && line[i][1] === line[i - 1][1]) continue;
@@ -980,6 +1012,8 @@ const shiquanWestApproach = [
   [23.5553504, 119.5937556],
   [23.5552225, 119.5938361],
 ];
+/* 依南寮進村附圖，從縣道202往西至南口，轉澎14往北到保寧宮。 */
+const nanliaoApproach = [[23.5823100, 119.6701000], [23.5836100, 119.6664300], [23.5842400, 119.6671300]];
 const routeRoadConstraints = new Map([
   [aimenParkingApproach, { radius: 20, bearing: '' }],
   [aimenWestRoad, { radius: 20, bearing: '' }],
@@ -988,6 +1022,7 @@ const routeRoadConstraints = new Map([
   [qianhaiWestJunction, { radius: 20, bearing: '' }],
 ]);
 for (const point of shiquanWestApproach) routeRoadConstraints.set(point, { radius: 9, bearing: '' });
+for (const point of nanliaoApproach) routeRoadConstraints.set(point, { radius: 35, bearing: '' });
 async function fetchRoad(points, walking, mainland) {
   const coords = points.map(([lat, lng]) => lng.toFixed(7) + ',' + lat.toFixed(7)).join(';');
   const base = walking ? 'https://routing.openstreetmap.de/routed-foot/' : 'https://routing.openstreetmap.de/routed-car/';
@@ -1028,63 +1063,68 @@ async function roadSections(points, walking) {
   }
 }
 const northVias = [
-  { from: '哈密瓜車站', to: '通樑古榕', via: [[23.661623, 119.566063], [23.660203, 119.565001], [23.658924, 119.562181], [23.658246, 119.559069], [23.657287, 119.557682]] },
+  { from: '後寮遊客中心', to: '通梁保安宮', via: [[23.661623, 119.566063], [23.660203, 119.565001], [23.658924, 119.562181], [23.658246, 119.559069], [23.657287, 119.557682]] },
   { from: '漁翁島遊客中心', to: '嗨鼠造景', via: [[23.657361, 119.555226], [23.656507, 119.556469], [23.657287, 119.557682], [23.658246, 119.559069], [23.658677, 119.561598], [23.659839, 119.564239], [23.660749, 119.566004], [23.661822, 119.568132], [23.66245, 119.57019]] },
   { from: '夢幻沙灘', to: '小池角雙曲橋', via: [[23.613048, 119.509933], [23.614177, 119.51171], [23.613411, 119.513215], [23.611151, 119.514844], [23.609267, 119.514527], [23.607777, 119.514173]] },
 ];
 for (const { via } of northVias) for (const point of via) routeRoadConstraints.set(point, { radius: 25, bearing: '' });
 const northHarborRoad = [[23.656524, 119.557127], [23.656524, 119.556479], [23.657308, 119.55583], [23.657332, 119.555182]];
 const northCoastRoad = [[23.6739233, 119.577328], [23.6740635, 119.5775066], [23.6742038, 119.5776853], [23.6743441, 119.5778256], [23.6744843, 119.5779405], [23.6746246, 119.5780681], [23.6747648, 119.5781701], [23.6749051, 119.578285], [23.6750453, 119.5784126], [23.6751856, 119.5785274], [23.6753258, 119.5786167], [23.6754661, 119.5786805], [23.6756064, 119.5787316], [23.6757466, 119.5787316], [23.6758869, 119.5787443]];
-function northRoadParts(list, points) {
-  const pts = [], at = [];
-  list.forEach((item, i) => {
-    at.push(pts.length);
-    pts.push(points[i]);
-    const via = northVias.find(v => v.from === item.name && v.to === list[i + 1]?.name)?.via;
-    if (via) pts.push(...via);
+/* 由站名鎖定步行起訖，沿途加廟仍依原站序插入，不用重編步行段。 */
+function walkingRanges(r, stops) {
+  return (r.walks || []).flatMap(walk => {
+    const from = stops.findIndex(s => !s.extra && s.name === walk.from);
+    let to = stops.findIndex(s => !s.extra && s.name === walk.to);
+    if (from < 0 || to <= from) return [];
+    if (walk.return) while (stops[to + 1]?.extra) to++;
+    return [{ ...walk, start: from, end: to }];
   });
-  const cuts = [];
-  const k = list.findIndex(item => item.returnVia);
-  const back = list[k]?.returnVia?.[0];
-  if (k >= 1 && list[k - 1] === back && list[k + 1] === back) {
-    cuts.push({ i: k - 1, line: [points[k - 1], ...northCoastRoad] });
-    cuts.push({ i: k, line: [...[...northCoastRoad].reverse(), points[k + 1]] });
-  }
-  const h = list.findIndex((item, i) => item.name === '通樑古榕' && list[i + 1]?.name === '澎湖跨海大橋');
-  if (h >= 0) cuts.push({ i: h, line: [points[h], ...northHarborRoad, points[h + 1]] });
-  const parts = [];
-  let start = 0;
-  for (const cut of cuts.sort((x, y) => x.i - y.i)) {
-    if (at[cut.i] + 1 - at[start] >= 2) parts.push({ walking: false, points: pts.slice(at[start], at[cut.i] + 1) });
-    parts.push({ line: cut.line });
-    start = cut.i + 1;
-  }
-  if (pts.length - at[start] >= 2) parts.push({ walking: false, points: pts.slice(at[start]) });
-  return parts;
 }
-function huxiRoadParts(list, points) {
-  const beach = list.findIndex(item => item.name === '隘門沙灘');
-  const park = beach + 1;
-  const lintoBeach = beach + 3;
-  const hasAimenSection = beach > 0 && list[park]?.name === '林投公園' &&
-    list[beach + 2]?.name === '雲朵盪鞦韆' && list[lintoBeach]?.name === '林投沙灘';
-  const parts = hasAimenSection ? [
-    { walking: false, points: [...points.slice(0, beach), aimenWestRoad, aimenParkingApproach] },
-    { walking: false, points: [aimenParkingApproach, aimenWestRoad, aimenCounty204, points[park]] },
-    { walking: true, points: points.slice(park, lintoBeach + 1) },
-  ] : [];
-  const start = hasAimenSection ? lintoBeach : 0;
-  const crab = list.findIndex(item => item.name === '南寮-前海橋螃蟹');
-  if (crab > start && crab < points.length - 1 &&
-      Math.hypot(points[crab][0] - qianhaiCrabPoint[0], points[crab][1] - qianhaiCrabPoint[1]) < 0.0001) {
-    parts.push(
-      { walking: false, points: [...points.slice(start, crab), qianhaiEastJunction] },
-      { line: qianhaiCoastRoad },
-      { walking: false, points: [qianhaiWestJunction, ...points.slice(crab + 1)] },
-    );
-  } else {
-    if (!hasAimenSection) return null;
-    if (start < points.length - 1) parts.push({ walking: false, points: points.slice(start) });
+function travelStops(r, stops) {
+  const ranges = walkingRanges(r, stops.map(item => item.s));
+  return stops.flatMap((item, i) => {
+    const walk = ranges.find(range => i > range.start && i <= range.end);
+    const point = { ...item, walking: !!(r.walkAll || walk) };
+    if (!walk?.return || i !== walk.end) return [point];
+    const back = walk.return === 'reverse' ? stops.slice(walk.start, i).reverse() : [stops[walk.start]];
+    return [point, ...back.map((stop, j) => ({ ...stop, walking: true, revisit: true, parking: j === back.length - 1 }))];
+  });
+}
+function roadParts(r, stops) {
+  const list = travelStops(r, stops), parts = [];
+  function addRoad(points, walking) {
+    const last = parts.at(-1);
+    if (last?.points?.at(-1) === points[0] && last.walking === walking) last.points.push(...points.slice(1));
+    else parts.push({ points, walking });
+  }
+  const isCrab = item => item.name === '南寮-前海橋螃蟹' &&
+    Math.hypot(item.point[0] - qianhaiCrabPoint[0], item.point[1] - qianhaiCrabPoint[1]) < .0001;
+  let previousBase = list[0];
+  for (let i = 1; i < list.length; i++) {
+    const a = list[i - 1], b = list[i], walking = b.walking;
+    let from = a.point, to = b.point, via = [], fixed = null;
+    if (r.key === 'north') {
+      via = northVias.find(v => !walking && v.from === a.name && v.to === b.name)?.via || [];
+      if (a.name === '通樑古榕' && b.name === '澎湖跨海大橋') fixed = [from, ...northHarborRoad, to];
+      if (walking && a.name === '後寮-天使之翼造景' && b.name === '後寮天堂路') fixed = [from, ...northCoastRoad];
+      if (walking && a.name === '後寮天堂路' && b.name === '後寮-天使之翼造景') fixed = [...northCoastRoad.slice().reverse(), to];
+    } else if (r.key === 'east' && !walking) {
+      if (b.name === '隘門沙灘') { via = [aimenWestRoad]; to = aimenParkingApproach; }
+      if (a.name === '隘門沙灘') { from = aimenParkingApproach; via = [aimenWestRoad, aimenCounty204]; }
+      if (b.s.tk === '保寧宮@南寮村' && !b.s.extra) via = nanliaoApproach;
+      if (isCrab(a)) from = qianhaiWestJunction;
+      if (isCrab(b)) {
+        to = qianhaiEastJunction;
+        addRoad([from, ...via, to], walking);
+        fixed = qianhaiCoastRoad;
+      }
+    } else if (r.key === 'suburb' && b.s.tk === '石泉朱王廟@石泉里' &&
+        previousBase.s.tk === '案山-北極殿@案山里') {
+      via = shiquanWestApproach;
+    }
+    if (fixed) parts.push({ line: fixed, walking });
+    else addRoad([from, ...via, to], walking);
+    if (!b.s.extra && !b.revisit) previousBase = b;
   }
   return parts;
 }
@@ -1121,36 +1161,21 @@ function cachedRoad(cacheKey, request) {
   return roadCache.get(cacheKey);
 }
 function roadFor(r, list) {
-  const waypoints = list.map(item => item.point);
-  if (r.key === 'suburb') {
-    const temple = list.findIndex((item, i) => item.s?.tk === '石泉朱王廟@石泉里' &&
-      list[i - 1]?.s?.tk === '案山-北極殿@案山里');
-    if (temple > 0) waypoints.splice(temple, 0, ...shiquanWestApproach);
-  }
-  const parts = r.key === 'east' ? huxiRoadParts(list, waypoints) : r.key === 'north' ? northRoadParts(list, waypoints) : null;
-  if (parts) {
-    const got = parts.map(part => part.line ? { sections: [{ line: part.line }] } :
-      cachedRoad(JSON.stringify([part.walking, true, part.points]), () => roadSections(part.points, part.walking)));
-    return { sections: got.flatMap(part => part?.sections ?? []), incomplete: got.some(part => !part || !part.sections) };
-  }
-  const walking = r.key === 'city';
-  return cachedRoad(JSON.stringify([walking, true, waypoints]), () => roadSections(waypoints, walking));
+  const parts = roadParts(r, list);
+  const got = parts.map(part => part.line ? { sections: [{ line: part.line }] } :
+    cachedRoad(JSON.stringify([part.walking, true, part.points]), () => roadSections(part.points, part.walking)));
+  return {
+    sections: got.flatMap((part, i) => (part?.sections || []).map(section => ({ ...section, walking: parts[i].walking }))),
+    incomplete: got.some(part => part?.incomplete || !part?.sections?.length)
+  };
 }
-/* 站點清單（含北環島 後寮天堂路 原路折返） */
+/* 折返只用於道路和引導，地圖、站序和下載檔各站只列一次。 */
 function routeStops(r) {
-  const out = [];
-  stopsOf(r).forEach(sec => sec.stops.forEach(s => {
+  return stopsOf(r).flatMap(sec => sec.stops.flatMap(s => {
     const t = s.tk ? TEMPLES[s.tk] : null, v = stopView(s), lat = t ? t.lat : v.lat, lng = t ? t.lng : v.lng;
-    if (s.extra && !t) return;
-    if (lat == null || lng == null) return;
-    out.push({ s, t, name: s.name, point: [lat, lng] });
+    if ((s.extra && !t) || lat == null || lng == null) return [];
+    return [{ s, t, name: s.name, point: [lat, lng] }];
   }));
-  if (r.key === 'north') {
-    const i = out.findIndex(x => x.name === '後寮天堂路');
-    const p7 = out[i - 1], p6 = out[i - 2];
-    if (i >= 2 && p7.name === '後寮-天使之翼造景' && p6.name === '哈密瓜車站') out[i].returnVia = [p7, p6];
-  }
-  return out;
 }
 function RoadView(map) {
   let r = null, layer = null;
@@ -1158,12 +1183,21 @@ function RoadView(map) {
     draw() {
       if (!r || !layer) return;
       layer.clearLayers();
-      const list = routeStops(r).flatMap(item => [item, ...(item.returnVia || [])]);
+      const list = routeStops(r);
       if (list.length < 2) return;
       const road = roadFor(r, list);
       if (!road) return;
       const zoom = map.getZoom();
-      for (const { line, color } of coloredRoadSections(r, road.sections)) {
+      const pawIcon = L.divIcon({ className: 'route-paw', iconSize: [18, 18], iconAnchor: [9, 9], html: pawSvg });
+      const paws = [];
+      for (const { line, color, walking } of coloredRoadSections(r, road.sections)) {
+        if (walking) {
+          const points = line.map(ll => { const p = map.project(ll, zoom); return [p.x, p.y]; });
+          for (const p of pawLocations(points, 27, paws)) {
+            L.marker(map.unproject(p, zoom), { interactive: false, keyboard: false, icon: pawIcon }).addTo(layer);
+          }
+          continue;
+        }
         L.polyline(line, { color, weight: 5, opacity: .9, interactive: false }).addTo(layer);
         let sinceArrow = 90;
         for (let k = 0; k < line.length - 1; k++) {
@@ -1260,31 +1294,62 @@ function publicationText(route, day) {
   const today = new Set(byDay[day] || []);
   const no = s => s.extra ? '廟' : String(s.n).padStart(2, '0');
   const titled = s => no(s) + ' ' + s.name;
+  const valid = value => { const v = clean(value); return v && !/^(無|無資料|無提供|N\/?A|[-－—])$/i.test(v) ? v : ''; };
+  const field = ([label, value]) => valid(value) ? label + '：' + valid(value) : '';
+  const usableUrl = value => /^https?:\/\/\S+$/i.test(value || '');
+  const link = (s, place) => {
+    if (usableUrl(place?.shortUrl)) return ['短網址', place.shortUrl];
+    if (usableUrl(place?.mapUrl)) return ['地圖', place.mapUrl];
+    if (usableUrl(s.url)) return [/^https:\/\/(?:maps\.app\.goo\.gl|goo\.gl)\//i.test(s.url) ? '短網址' : '地圖', s.url];
+    const point = place || s;
+    return ['導航', point.lat != null && point.lng != null ? navUrl(point) : ''];
+  };
+  const templeFields = (s, t) => [
+    ['鄉市／村里', [valid(t.town), valid(t.vil)].filter(Boolean).join('／')], ['廟宇名稱', s.name], ['主祀', t.deity],
+    ['元宵主題', t.theme], ['元宵特色', t.feature], ['活動日期', dayText(t.actDays || t.days || [])],
+    ['活動時間', t.time], ['活動內容', t.content], ['參加政府單位活動', t.gov],
+    ['地址', t.addr], ['電話', t.tel], link(s, t)
+  ].map(field).filter(Boolean);
   const temples = new Map();
-  for (const s of all) if (today.has(s.tk) && !temples.has(s.tk)) temples.set(s.tk, s);
+  for (const s of all) {
+    if (!today.has(s.tk) || !TEMPLES[s.tk]) continue;
+    if (!temples.has(s.tk)) temples.set(s.tk, []);
+    temples.get(s.tk).push(s);
+  }
   const [y, m, d] = day.split('/').map(Number);
   const lines = [route.theme, '2027 澎湖元宵｜' + route.name,
     (day === LANTERN_DAY ? '元宵節' : '活動日期') + `｜${y} 年 ${m} 月 ${d} 日`,
     `${all.filter(s => !s.extra).length} 站・${temples.size} 間活動廟宇`];
-  if (temples.size) lines.push('', '【活動廟宇】', ...[...temples.values()].map(titled));
+  if (temples.size) {
+    lines.push('', '【活動廟宇】');
+    for (const stops of temples.values()) {
+      const s = stops[0];
+      lines.push(stops.map(no).join('/') + ' ' + s.name, ...templeFields(s, TEMPLES[s.tk]), '----------------------------------------');
+    }
+  }
   const featured = all.filter(s => route.feat?.includes(s.n));
   if (featured.length) lines.push('', '【精選景點】', ...featured.map(titled));
   lines.push('', '【完整路線】');
-  if (route.walk) lines.push('步行段：' + route.walk);
+  if (route.walkAll) lines.push('步行段：全程步行');
+  for (const walk of walkingRanges(route, all)) {
+    const stops = all.slice(walk.start, walk.end + 1);
+    const back = walk.return ? ` → 返回${walk.from}${walk.return === 'reverse' ? '（原路折返）' : '取車'}` : '';
+    lines.push('步行段：' + stops.map(titled).join(' → ') + back);
+  }
   for (const sec of sections) {
-    if (sec.title) lines.push(sec.title);
+    if (sec.title) lines.push('', sec.title);
     for (const s of sec.stops) {
       const place = s.tk ? TEMPLES[s.tk] : SPOTS[s.sk] || GOVS[s.sk];
       if (s.extra && !place) continue;
       const isActive = today.has(s.tk);
       const tags = (isActive ? '［活動廟宇］' : '') + (s === all[0] ? '［起點］' : '') + (s === all.at(-1) ? '［終點］' : '');
       lines.push(titled(s) + (tags ? ' ' + tags : ''));
-      const url = s.url || place?.mapUrl || navUrl(place || s);
-      if (url) lines.push('    ' + url);
-      if (isActive && place?.addr) lines.push('    地址 ' + place.addr);
+      const details = s.tk && place && !isActive ? templeFields(s, place) :
+        [s.tk ? '' : field(['地址', place?.addr]), field(link(s, place))].filter(Boolean);
+      lines.push(...details.map(text => '    ' + text.replace(/\r?\n/g, '\n    ')));
     }
   }
-  return lines.join('\r\n') + '\r\n';
+  return lines.join('\n').replace(/\r?\n/g, '\r\n') + '\r\n';
 }
 async function downloadPublication(btn, route, day) {
   if (!route || btn.disabled) return;
@@ -1508,9 +1573,19 @@ const RouteImage = (() => {
     /* 路線＋方向箭頭 */
     const rpts = [];
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    coloredRoadSections(r, road.sections).forEach(({ line, color }) => {
+    const paws = [], pawPath = new Path2D(PAW_PATH);
+    function drawPaw(x, y, size) {
+      ctx.save(); ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24);
+      ctx.fillStyle = WALK_COLOR; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+      ctx.stroke(pawPath); ctx.fill(pawPath); ctx.restore();
+    }
+    coloredRoadSections(r, road.sections).forEach(({ line, color, walking }) => {
       const q = line.map(toXY);
       for (let k = 0; k < q.length - 1; k++) { const n = Math.ceil(Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]) / 14); for (let m = 0; m < n; m++) rpts.push([q[k][0] + (q[k + 1][0] - q[k][0]) * m / n, q[k][1] + (q[k + 1][1] - q[k][1]) * m / n]); }
+      if (walking) {
+        for (const [x, y] of pawLocations(q, 32, paws)) drawPaw(x, y, 24);
+        return;
+      }
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 12; ctx.globalAlpha = .8; ctx.beginPath(); q.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
       ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 7; ctx.stroke();
       let since = 100;
@@ -1543,22 +1618,25 @@ const RouteImage = (() => {
     ctx.restore();
     ctx.font = `400 16px ${FONT}`; ctx.fillStyle = '#6b5446'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
     ctx.fillText('© OpenStreetMap, © CARTO', mx + mw - 12, my + mh - 10); ctx.textAlign = 'left';
-    if (r.key === 'north') {
+    const keys = r.key === 'north' ? Object.values(NORTH_DISTRICTS) : [];
+    if (r.walkAll || r.walks?.length) keys.push({ color: WALK_COLOR, label: '步行', walking: true });
+    if (keys.length) {
       const x = mx + 12, y = my + mh - 32;
-      ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 376, 26);
+      ctx.fillStyle = '#fff'; ctx.fillRect(x, y, keys.length * 94, 26);
       ctx.font = `700 16px ${FONT}`;
-      Object.values(NORTH_DISTRICTS).forEach(({ color, label }, i) => {
+      keys.forEach(({ color, label, walking }, i) => {
         const left = x + 8 + 94 * i;
-        ctx.fillStyle = color; ctx.fillRect(left, y + 11, 24, 4);
+        if (walking) drawPaw(left + 12, y + 13, 20);
+        else { ctx.fillStyle = color; ctx.fillRect(left, y + 11, 24, 4); }
         ctx.fillStyle = '#2a1a12'; ctx.fillText(label, left + 30, y + 19);
       });
     }
   }
   async function make(r, day) {
-    const stops = routeStops(r), wp = stops.flatMap(item => [item, ...(item.returnVia || [])]);
-    let road = roadFor(r, wp);
+    const stops = routeStops(r);
+    let road = roadFor(r, stops);
     /* 路線還沒讀好就等它讀完（最多 40 秒） */
-    for (let i = 0; i < 80 && (!road || road.incomplete || !road.sections || !road.sections.length); i++) { await new Promise(res => setTimeout(res, 500)); road = roadFor(r, wp); }
+    for (let i = 0; i < 80 && (!road || road.incomplete || !road.sections || !road.sections.length); i++) { await new Promise(res => setTimeout(res, 500)); road = roadFor(r, stops); }
     if (!road || road.incomplete || !road.sections || !road.sections.length) throw new Error('road');
     const list = temples(r);
     const c = document.createElement('canvas'), ctx = c.getContext('2d');
@@ -1578,8 +1656,9 @@ const RouteImage = (() => {
     ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.font = `900 60px ${FONT}`; ctx.fillText('2027澎湖慶元宵・' + r.name, PAD, 64);
     ctx.font = `500 30px ${FONT}`; ctx.fillStyle = '#ffe7c2'; ctx.fillText(r.theme || '', PAD, 128);
     const total = stopsOf(r).reduce((a, sec) => a + sec.stops.filter(s => !s.extra).length, 0);
-    ctx.textAlign = 'right'; ctx.font = `500 28px ${FONT}`; ctx.fillStyle = '#fff'; ctx.fillText(`元宵節 2027/02/20・${total} 站・${list.length} 間活動廟宇`, W - PAD, 128); ctx.textAlign = 'left';
-    ctx.font = `700 30px ${FONT}`; ctx.fillStyle = '#a8231b'; ctx.fillText(`活動廟宇（${list.length} 間）`, PAD, HEAD + 38);
+    const active = activeIn(r, day);
+    ctx.textAlign = 'right'; ctx.font = `500 28px ${FONT}`; ctx.fillStyle = '#fff'; ctx.fillText(`${day === LANTERN_DAY ? '元宵節' : '活動日期'} ${day}・${total} 站・${active} 間活動廟宇`, W - PAD, 128); ctx.textAlign = 'left';
+    ctx.font = `700 30px ${FONT}`; ctx.fillStyle = '#a8231b'; ctx.fillText(`${active === list.length ? '活動廟宇' : '沿途廟宇'}（${list.length} 間）`, PAD, HEAD + 38);
     ctx.fillStyle = '#f2c46b'; ctx.fillRect(PAD, HEAD + 58, leftW - PAD * 2, 3);
     drawCards(ctx, cols, PAD, HEAD + SUB);
     await drawMap(ctx, r, labels, road, F, leftW, HEAD);
@@ -1589,7 +1668,8 @@ const RouteImage = (() => {
     if (!r || btn.disabled) return;
     btn.disabled = true; const old = btn.innerHTML; (btn.querySelector('span') || btn).textContent = '製作中…';
     try {
-      const c = await make(r, day);
+      await Promise.all([loadTemples(), MapView.load()]);
+      const c = await make(r, day || LANTERN_DAY);
       const blob = await new Promise(res => c.toBlob(res, 'image/png'));
       const name = `2027澎湖元宵_${r.name}路線圖.png`;
       if (!blob) throw new Error('Image unavailable');
@@ -1604,7 +1684,7 @@ const RouteImage = (() => {
 const Guide = (() => {
   let on = false, r = null, path = null, watch = 0, lock = null, voice = true;
   let first = true, snapped = false, prog = 0, lost = true, offCount = 0, offSaid = false, next = 0, said = new Set(), me = null, last = null;
-  const walking = () => r && r.key === 'city';
+  const walking = () => path ? path.segmentAt(prog).walking : !!r?.walkAll;
   /* 手機 APP：背景定位（鎖屏也繼續）＋原生語音 */
   const cap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor : null;
   const plug = n => cap ? (cap.registerPlugin ? cap.registerPlugin(n) : cap.Plugins[n]) : null;
@@ -1617,10 +1697,13 @@ const Guide = (() => {
     return 2 * R * Math.asin(Math.sqrt(h));
   }
   function build() {
-    const road = roadFor(r, routeStops(r).flatMap(item => [item, ...(item.returnVia || [])]));
-    if (!road || !road.sections || !road.sections.length) return null;
-    const pts = [];
-    road.sections.forEach(({ line }) => line.forEach(p => { if (!pts.length || hav(pts[pts.length - 1], p) > 1) pts.push(p); }));
+    const stopsWithLocations = routeStops(r);
+    const road = roadFor(r, stopsWithLocations);
+    if (road.incomplete || !road.sections.length) return null;
+    const pts = [], modes = [];
+    road.sections.forEach(({ line, walking }) => line.forEach(p => {
+      if (!pts.length || hav(pts[pts.length - 1], p) > 1) { pts.push(p); modes.push(walking); }
+    }));
     if (pts.length < 2) return null;
     const lat0 = pts[0][0], k = 111320 * Math.cos(lat0 * Math.PI / 180);
     const xy = p => [(p[1] - pts[0][1]) * k, (p[0] - lat0) * 111320];
@@ -1628,7 +1711,8 @@ const Guide = (() => {
     let total = 0;
     for (let i = 1; i < P.length; i++) {
       const dx = P[i][0] - P[i - 1][0], dy = P[i][1] - P[i - 1][1], len = Math.hypot(dx, dy);
-      if (len) segs.push({ x: P[i - 1][0], y: P[i - 1][1], dx, dy, len, along: total, deg: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 });
+      if (len) segs.push({ x: P[i - 1][0], y: P[i - 1][1], dx, dy, len, along: total,
+        walking: modes[i], deg: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 });
       total += len;
     }
     const snap = (q, from, to, pick) => {
@@ -1641,17 +1725,21 @@ const Guide = (() => {
       }
       return best;
     };
-    const degAt = a => (segs.find(s => s.along + s.len >= a) || segs[segs.length - 1]).deg;
+    const segmentAt = a => segs.find(s => s.along + s.len >= a) || segs.at(-1);
+    const degAt = a => segmentAt(a).deg;
     // 站點在路線上的位置（依站序往前找，折返路段不會跳號）
     const stops = [];
     let from = 0;
-    routeStops(r).forEach(item => {
+    travelStops(r, stopsWithLocations).forEach(item => {
       const q = xy(item.point);
       const all = snap(q, from, Infinity);
       const hit = all ? snap(q, from, Infinity, (off, along, b) => off <= all.off + 10 ? along < b.along || b.off > all.off + 10 : false) : null;
       const at = hit || all;
       if (at) from = at.along;
-      stops.push({ s: item.s, name: item.name, point: item.point, along: at ? at.along : from });
+      if (!item.revisit || item.parking) stops.push({
+        s: item.s, name: item.parking ? item.name + '（返回取車）' : item.name,
+        point: item.point, walking: item.walking, along: at ? at.along : from
+      });
     });
     // 轉彎：前後 20 公尺方向差 40 度以上
     const turns = [];
@@ -1664,7 +1752,7 @@ const Guide = (() => {
       if (lastT && a - lastT.along < 30) { if (Math.abs(d) > Math.abs(lastT.d)) Object.assign(lastT, { along: a, d, kind }); continue; }
       turns.push({ along: a, d, kind });
     }
-    return { xy, snap, degAt, total, stops, turns };
+    return { xy, snap, degAt, segmentAt, total, stops, turns };
   }
   const fmt = m => m >= 1000 ? (m / 1000).toFixed(1) + ' 公里' : Math.max(10, Math.round(m / 10) * 10) + ' 公尺';
   const no = s => s.extra ? '' : String(s.n).padStart(2, '0') + ' ';
@@ -1751,7 +1839,7 @@ const Guide = (() => {
   }
   function nextStop() {
     if (path && path.stops[next]) return path.stops[next];
-    const list = routeStops(r);
+    const list = travelStops(r, routeStops(r)).filter(item => !item.revisit);
     if (!last || !list.length) return list[0];
     return list.reduce((b, x) => hav(last, x.point) < hav(last, b.point) ? x : b);
   }
@@ -1766,8 +1854,9 @@ const Guide = (() => {
       const st = nextStop();
       if (!st) return;
       /* 預設騎機車：Android 直接開 Google Maps 機車導航；其他裝置開 Google Maps 路線 */
-      if (/Android/i.test(navigator.userAgent)) location.href = `google.navigation:q=${st.point[0]},${st.point[1]}&mode=l`;
-      else window.open(`https://www.google.com/maps/dir/?api=1&destination=${st.point[0]},${st.point[1]}&travelmode=driving`, '_blank');
+      const mode = st.walking || r.walkAll ? 'walking' : 'driving';
+      if (/Android/i.test(navigator.userAgent)) location.href = `google.navigation:q=${st.point[0]},${st.point[1]}&mode=${mode === 'walking' ? 'w' : 'l'}`;
+      else window.open(`https://www.google.com/maps/dir/?api=1&destination=${st.point[0]},${st.point[1]}&travelmode=${mode}`, '_blank');
     }
   });
   function start() {
@@ -1934,7 +2023,8 @@ const MapView = (() => {
     if (k === 'spot') {
       const name = clean(r['景點名稱']); if (!name) return null;
       const town = clean(r['區域(鄉市)']), vil = clean(r['區域(村里)']), c1 = clean(r['主類別']), c2 = clean(r['次類別']), addr = clean(r['地址']), desc = clean(r['簡易說明']);
-      return { kind: 'spot', name, town, vil, addr, desc, lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), mapUrl: clean(r['完整網址']) || clean(r['短網址']), tag: '景點',
+      return { kind: 'spot', name, town, vil, addr, desc, lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']),
+        shortUrl: clean(r['短網址']), mapUrl: clean(r['完整網址']) || clean(r['短網址']), tag: '景點',
         meta: [vil, [c1, c2].filter(Boolean).join('・')].filter(Boolean).join('・'), fields: [['鄉市／村里', [town, vil].filter(Boolean).join('／')], ['類別', [c1, c2].filter(Boolean).join('・')], ['地址', addr], ['簡易說明', desc]].filter(x => x[1]) };
     }
     const name = clean(r['名稱']); if (!name) return null;
@@ -1953,7 +2043,8 @@ const MapView = (() => {
       cachedRows('gov', rows => {
         Object.keys(GOVS).forEach(x => delete GOVS[x]);
         rows.forEach(r => { const name = clean(r['名稱']); if (!name) return; const town = clean(r['區域(鄉市)']), vil = clean(r['區域(村里)']), k = name + '@' + vil;
-          if (!GOVS[k]) GOVS[k] = { kind: 'spot', name, town, vil, addr: clean(r['地址']), desc: clean(r['簡易說明']), lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), mapUrl: clean(r['完整網址']) || clean(r['短網址']) }; });
+          if (!GOVS[k]) GOVS[k] = { kind: 'spot', name, town, vil, addr: clean(r['地址']), desc: clean(r['簡易說明']), lat: num(r.Latitude), lng: num(r.Longitude),
+            pic: driveId(r['圖資來源']), shortUrl: clean(r['短網址']), mapUrl: clean(r['完整網址']) || clean(r['短網址']) }; });
         Home.render(); refreshMapData();
       }).catch(() => { })]);
   }
@@ -1961,6 +2052,7 @@ const MapView = (() => {
   function refreshMapData() {
     if (currentView === 'map') render();
     if (currentView === 'route') RouteView.render();
+    if (rcur && rside && !$('rmap').hidden && !$('rmap').classList.contains('guiding')) rside.render();
   }
   function routeSearchPlaces() {
     const aliases = new Map(), extra = new Map();
