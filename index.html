@@ -890,36 +890,78 @@ function spotObj(s) {
 }
 /* 路線道路繪製：與澎湖美食推薦相同（沿道路、方向箭頭、編號圖釘） */
 const ROUTE_LINE = { city: '#2252a3', suburb: '#6b4394', north: '#855905', south: '#aa3e23', east: '#08725f' };
-const NORTH_COLORS = { baisha: ROUTE_LINE.north, xiyu: '#176B70' };
-/* 大橋白沙端與西嶼端的經度中點，只用於現有北環道路的換色。 */
+const NORTH_DISTRICTS = {
+  magong: { label: '馬公', color: '#6D3F98' },
+  huxi: { label: '湖西', color: '#255CB0' },
+  baisha: { label: '白沙', color: ROUTE_LINE.north },
+  xiyu: { label: '西嶼', color: '#176B70' },
+};
+/* 縣道203沿線換色界線。馬公－湖西及中正橋鄉界取自國土測繪中心
+   鄉鎮界圖（政府資料開放授權條款第1版，Taiwan.TopoJSON / towns-10016）。 */
 const NORTH_BRIDGE_SPLIT = 119.5515200;
+const NORTH_HUXI_LIMIT = 23.6060120;
+const NORTH_MAGONG_BORDER = [
+  [23.5852731, 119.6061928], [23.5818702, 119.6063858],
+  [23.5790192, 119.6114030], [23.5662815, 119.6115960],
+  [23.5605795, 119.6093768],
+];
+/* 北環實際路線只用到馬公鄉界北端，低於較南的轉折仍屬馬公接近段。 */
+const NORTH_MAGONG_CUT = [
+  [23.5852731, NORTH_BRIDGE_SPLIT], ...NORTH_MAGONG_BORDER,
+  [23.5605795, 119.7000000],
+];
+const NORTH_SPLITS = [
+  [[23.4000000, NORTH_BRIDGE_SPLIT], [23.8000000, NORTH_BRIDGE_SPLIT]],
+  [[NORTH_HUXI_LIMIT, NORTH_BRIDGE_SPLIT], [NORTH_HUXI_LIMIT, 119.7000000]],
+  ...NORTH_MAGONG_CUT.slice(1).map((end, i) => [NORTH_MAGONG_CUT[i], end]),
+];
+function northDistrict([lat, lng]) {
+  if (lng < NORTH_BRIDGE_SPLIT) return 'xiyu';
+  if (lat >= NORTH_HUXI_LIMIT) return 'baisha';
+  if (lat >= NORTH_MAGONG_BORDER[0][0]) return 'huxi';
+  for (let i = 1; i < NORTH_MAGONG_BORDER.length; i++) {
+    const [y0, x0] = NORTH_MAGONG_BORDER[i - 1], [y1, x1] = NORTH_MAGONG_BORDER[i];
+    if (lat >= y1) return lng >= x0 + (x1 - x0) * ((lat - y0) / (y1 - y0)) ? 'huxi' : 'magong';
+  }
+  return 'magong';
+}
 function routeKey(r) {
   if (r.key !== 'north') return '';
-  return '<span><i style="--segment:' + NORTH_COLORS.baisha + '"></i>白沙</span>' +
-    '<span><i style="--segment:' + NORTH_COLORS.xiyu + '"></i>西嶼</span>';
+  return Object.values(NORTH_DISTRICTS).map(({ label, color }) =>
+    '<span><i style="--segment:' + color + '"></i>' + label + '</span>').join('');
+}
+function northCrossings(a, b) {
+  const dy = b[0] - a[0], dx = b[1] - a[1], cuts = [0, 1], eps = 1e-8;
+  for (const [start, end] of NORTH_SPLITS) {
+    const sy = end[0] - start[0], sx = end[1] - start[1], det = dy * sx - dx * sy;
+    if (Math.abs(det) < 1e-13) continue;
+    const y = start[0] - a[0], x = start[1] - a[1];
+    const t = (y * sx - x * sy) / det, u = (y * dx - x * dy) / det;
+    if (t > eps && t < 1 - eps && u >= -eps && u <= 1 + eps && cuts.every(v => Math.abs(v - t) > eps)) cuts.push(t);
+  }
+  cuts.sort((x, y) => x - y);
+  return cuts.map(t => t === 0 ? a : t === 1 ? b : [a[0] + dy * t, a[1] + dx * t]);
 }
 function coloredRoadSections(r, sections) {
   const color = ROUTE_LINE[r.key] || r.color;
   if (r.key !== 'north') return sections.map(({ line }) => ({ line, color }));
-  const side = ([, lng]) => lng < NORTH_BRIDGE_SPLIT ? 'xiyu' : 'baisha';
   const colored = [];
   for (const { line } of sections) {
-    if (line.length < 2) continue;
-    let part = [line[0]], district = side(line[0]);
+    let part = null;
     for (let i = 1; i < line.length; i++) {
-      const p = line[i], next = side(p);
-      if (next !== district) {
-        const prev = line[i - 1];
-        const fraction = (NORTH_BRIDGE_SPLIT - prev[1]) / (p[1] - prev[1]);
-        const cross = [prev[0] + fraction * (p[0] - prev[0]), NORTH_BRIDGE_SPLIT];
-        part.push(cross);
-        colored.push({ line: part, color: NORTH_COLORS[district] });
-        part = [cross];
-        district = next;
+      if (line[i][0] === line[i - 1][0] && line[i][1] === line[i - 1][1]) continue;
+      const pts = northCrossings(line[i - 1], line[i]);
+      for (let j = 1; j < pts.length; j++) {
+        const a = pts[j - 1], b = pts[j];
+        const district = northDistrict([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+        const segmentColor = NORTH_DISTRICTS[district].color;
+        if (part?.color !== segmentColor) {
+          part = { line: [a], color: segmentColor };
+          colored.push(part);
+        }
+        part.line.push(b);
       }
-      part.push(p);
     }
-    colored.push({ line: part, color: NORTH_COLORS[district] });
   }
   return colored;
 }
@@ -1272,19 +1314,121 @@ const RouteImage = (() => {
     }));
   }
   const P = (ll, z) => L.CRS.EPSG3857.latLngToPoint(L.latLng(ll[0], ll[1]), z);
-  /* 地圖範圍：路線放大到 2000×2000 內，四周留給拉出來的名稱 */
-  function mapFrame(stops, road) {
-    const pts = stops.map(x => x.point).concat(road.sections.flatMap(s => s.line));
+  const LABEL_HEIGHT = 50, LABEL_GAP = 24, LABEL_BOTTOM = 42;
+  function routeLabels(ctx, stops, route) {
+    const labels = [];
+    const eastCoast = new Set(route.key === 'north' ? route.secs
+      .filter(sec => sec.title.startsWith('西嶼東岸')).flatMap(sec => sec.stops.map(s => s.n)) : []);
+    for (const { s, t, point } of stops) {
+      const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
+      const same = labels.find(o => o.name === s.name && Math.abs(o.point[0] - point[0]) < 1e-4 && Math.abs(o.point[1] - point[1]) < 1e-4);
+      if (same) { if (!same.nos.includes(no)) same.nos.push(no); continue; }
+      const side = eastCoast.has(s.n) && northDistrict(point) === 'xiyu' ? 'right' : '';
+      labels.push({ name: s.name, temple: !!t, point, nos: [no], side });
+    }
+    for (const label of labels) {
+      label.text = label.nos.join('・') + ' ' + label.name;
+      label.font = `${label.temple ? 900 : 700} ${label.temple ? 38 : 32}px ${FONT}`;
+      ctx.font = label.font;
+      label.width = Math.ceil(ctx.measureText(label.text).width) + 12;
+    }
+    return labels;
+  }
+  /* 依實際標籤寬度留邊，讓西側與東側點位各用最靠近的一側。 */
+  function mapFrame(labels, road) {
+    const pts = labels.map(x => x.point).concat(road.sections.flatMap(s => s.line));
     const box = z => { const ps = pts.map(p => P(p, z)), xs = ps.map(p => p.x), ys = ps.map(p => p.y); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
     let z = 18, b = box(z);
     while (z > 8 && (b[2] - b[0] > 2000 || b[3] - b[1] > 2000)) { z -= .25; b = box(z); }
-    const MX = 330, MY = 200;
-    return { z, ox: b[0] - MX, oy: b[1] - MY, mw: Math.max(1500, b[2] - b[0] + MX * 2), mh: Math.max(1300, b[3] - b[1] + MY * 2), b, MX, MY };
+    const center = (b[0] + b[2]) / 2;
+    const columns = { left: [], right: [] };
+    for (const label of labels) {
+      const p = P(label.point, z);
+      label.side ||= p.x <= center ? 'left' : 'right';
+      columns[label.side].push(label);
+    }
+    const left = Math.max(300, ...columns.left.map(o => o.width + 52));
+    const right = Math.max(300, ...columns.right.map(o => o.width + 52));
+    const body = b[2] - b[0] + left + right, mw = Math.max(1500, body);
+    const mh = Math.max(1300, b[3] - b[1] + 400, Math.max(columns.left.length, columns.right.length) * (LABEL_HEIGHT + 6) + 90);
+    return { z, ox: b[0] - left - (mw - body) / 2, mw, mh, b, leftPinX: b[0], rightPinX: b[2] };
   }
-  async function drawMap(ctx, r, stops, road, F, mx, my) {
+  const inBox = ([x, y], box) => x >= box[0] && y >= box[1] && x <= box[2] && y <= box[3];
+  const overlap = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  function lineHitsBox(a, b, box) {
+    let first = 0, last = 1;
+    for (let axis = 0; axis < 2; axis++) {
+      const delta = b[axis] - a[axis];
+      if (delta === 0) {
+        if (a[axis] < box[axis] || a[axis] > box[axis + 2]) return false;
+        continue;
+      }
+      const low = (box[axis] - a[axis]) / delta, high = (box[axis + 2] - a[axis]) / delta;
+      first = Math.max(first, Math.min(low, high));
+      last = Math.min(last, Math.max(low, high));
+      if (first > last) return false;
+    }
+    return true;
+  }
+  function crosses(a, b, c, d) {
+    const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  }
+  function layoutRouteLabels(spots, roadPixels, frame, attempt = 0) {
+    const { bounds, leftPinX, rightPinX } = frame;
+    const make = (o, x, y) => {
+      const box = [x, y - LABEL_HEIGHT / 2, x + o.width, y + LABEL_HEIGHT / 2];
+      const start = [o.x, o.y], end = [o.side === 'left' ? box[2] : box[0], y];
+      return { ...o, xText: x + 6, yText: y, box, start, end };
+    };
+    const pinBoxes = spots.map(o => [o.x - 15, o.y - 15, o.x + 15, o.y + 15]);
+    const byLocation = spots.slice().sort((a, b) => a.y - b.y || a.x - b.x);
+    const center = (leftPinX + rightPinX) / 2;
+    const order = attempt === 1 ? byLocation.slice().reverse() : attempt === 2
+      ? byLocation.slice().sort((a, b) => Math.abs(b.x - center) - Math.abs(a.x - center)) : byLocation;
+    const preferClearLeaders = attempt < 3;
+    const placed = [];
+    const offsets = [0];
+    for (let dy = 16; dy <= 320; dy += 16) offsets.push(-dy, dy);
+    for (const o of order) {
+      let best = null, bestScore = Infinity;
+      for (const gap of [LABEL_GAP, 42, 68, 106, 154, 214, 290]) for (const dy of offsets) {
+        const x = o.side === 'left' ? o.x - gap - o.width : o.x + gap;
+        const next = make(o, x, o.y + dy), { start, end, box } = next;
+        if (!inBox([box[0], box[1]], bounds) || !inBox([box[2], box[3]], bounds)) continue;
+        if (pinBoxes.some(pin => overlap(box, pin)) || placed.some(p => overlap(box, p.box))) continue;
+        const base = gap + Math.abs(dy) * 1.6;
+        if (base >= bestScore) continue;
+        const obstructsPin = pinBoxes.some(pin => !inBox(start, pin) && lineHitsBox(start, end, pin));
+        const obstructsLabel = placed.some(p => lineHitsBox(start, end, p.box) || lineHitsBox(p.start, p.end, box));
+        const linesCross = placed.some(p => crosses(start, end, p.start, p.end));
+        if (preferClearLeaders && (obstructsPin || obstructsLabel || linesCross)) continue;
+        const coversRoad = roadPixels.some(point => inBox(point, box));
+        const score = base + 900 * obstructsPin + 900 * obstructsLabel + 700 * linesCross + 85 * coversRoad;
+        if (score < bestScore) { best = next; bestScore = score; }
+      }
+      if (!best) break;
+      placed.push(best);
+    }
+    if (placed.length === spots.length) return placed;
+    if (preferClearLeaders) return layoutRouteLabels(spots, roadPixels, frame, attempt + 1);
+    /* 密集到無法逐點就近排版時，同一側沿點位南北順序排入留邊。 */
+    const pitch = LABEL_HEIGHT + 6;
+    return ['left', 'right'].flatMap(side => {
+      const group = byLocation.filter(o => o.side === side);
+      let prev = bounds[1] + LABEL_HEIGHT / 2 - pitch;
+      return group.map((o, i) => {
+        const x = side === 'left' ? leftPinX - LABEL_GAP - o.width : rightPinX + LABEL_GAP;
+        const latest = bounds[3] - LABEL_HEIGHT / 2 - (group.length - i - 1) * pitch;
+        const y = Math.min(latest, Math.max(o.y, prev + pitch));
+        prev = y;
+        return make(o, x, y);
+      });
+    });
+  }
+  async function drawMap(ctx, r, labels, road, F, mx, my) {
     const { z, mw, mh } = F;
-    /* 地圖較寬時置中路線 */
-    const ox = (F.b[0] + F.b[2]) / 2 - mw / 2, oy = (F.b[1] + F.b[3]) / 2 - mh / 2;
+    const ox = F.ox, oy = (F.b[1] + F.b[3]) / 2 - mh / 2;
     const toXY = ll => { const p = P(ll, z); return [mx + p.x - ox, my + p.y - oy]; };
     const tz = Math.min(19, Math.ceil(z)), sc = Math.pow(2, z - tz), ts = 256 * sc;
     const jobs = [];
@@ -1309,62 +1453,33 @@ const RouteImage = (() => {
         ctx.fillStyle = '#fff'; ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-8, -8); ctx.lineTo(-3, 0); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
       }
     });
-    /* 點位（同一地點合併編號） */
-    const spots = [];
-    stops.forEach(({ s, t, point }) => {
-      const no = s.extra ? '廟' : String(s.n).padStart(2, '0');
-      const same = spots.find(o => o.name === s.name && Math.abs(o.point[0] - point[0]) < 1e-4 && Math.abs(o.point[1] - point[1]) < 1e-4);
-      if (same) { if (!same.nos.includes(no)) same.nos.push(no); return; }
-      const [x, y] = toXY(point); spots.push({ name: s.name, temple: !!t, point, nos: [no], x, y });
+    const spots = labels.map(o => { const [x, y] = toXY(o.point); return { ...o, x, y }; });
+    const placed = layoutRouteLabels(spots, rpts, {
+      bounds: [mx + 12, my + 12, mx + mw - 12, my + mh - LABEL_BOTTOM],
+      leftPinX: mx + F.leftPinX - ox,
+      rightPinX: mx + F.rightPinX - ox,
     });
-    /* 名稱拉開：純文字（白邊），往外找不重疊的位置，引線連回點位 */
-    const LH = 46, boxes = spots.map(o => [o.x - 12, o.y - 12, o.x + 12, o.y + 12]);
-    const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-    const inMap = q => q[0] >= mx + 10 && q[2] <= mx + mw - 10 && q[1] >= my + 10 && q[3] <= my + mh - 34;
-    const segs = [];
-    const cross = (p1, p2, p3, p4) => { const d = (a, b, c) => (c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0]); return d(p1, p2, p3) * d(p1, p2, p4) < 0 && d(p3, p4, p1) * d(p3, p4, p2) < 0; };
-    spots.slice().sort((a, b) => (b.temple - a.temple) || a.y - b.y).forEach(o => {
-      o.text = o.nos.join('・') + ' ' + o.name;
-      ctx.font = `${o.temple ? 900 : 700} ${o.temple ? 38 : 32}px ${FONT}`; o.w = ctx.measureText(o.text).width + 8; o.font = ctx.font;
-      let best = null, bestScore = 1e9;
-      for (let d = 34; d <= 460; d += 12) {
-        for (let k = 0; k < 24; k++) {
-          const a = k * Math.PI / 12, px = o.x + Math.cos(a) * d, py = o.y + Math.sin(a) * d;
-          const lx = Math.cos(a) > .2 ? px : Math.cos(a) < -.2 ? px - o.w : px - o.w / 2, ly = py - LH / 2;
-          const q = [lx - 3, ly - 2, lx + o.w + 3, ly + LH + 2];
-          if (!inMap(q) || boxes.some(b => hit(b, q))) continue;
-          const ex = Math.min(Math.max(o.x, lx), lx + o.w), ey = Math.min(Math.max(o.y, ly), ly + LH);
-          const n = segs.filter(sg => cross([o.x, o.y], [ex, ey], sg[0], sg[1])).length;
-          const onRoute = rpts.filter(([x, y]) => x > q[0] && x < q[2] && y > q[1] && y < q[3]).length;
-          const score = d + n * 400 + onRoute * 25;
-          if (score < bestScore) { bestScore = score; best = [lx, ly, ex, ey]; }
-        }
-        if (best && bestScore < d + 12) break;
-      }
-      if (!best) best = [o.x + 14, o.y - LH / 2, o.x + 14, o.y];
-      [o.lx, o.ly, o.ex, o.ey] = best;
-      boxes.push([o.lx - 3, o.ly - 2, o.lx + o.w + 3, o.ly + LH + 2]);
-      segs.push([[o.x, o.y], [o.ex, o.ey]]);
-    });
-    spots.forEach(o => {
-      if (Math.hypot(o.ex - o.x, o.ey - o.y) > 12) { ctx.strokeStyle = '#1d2b3a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.ex, o.ey); ctx.stroke(); }
+    placed.forEach(({ start, end }) => {
+      ctx.beginPath(); ctx.moveTo(...start); ctx.lineTo(...end);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.stroke();
+      ctx.strokeStyle = '#1d2b3a'; ctx.lineWidth = 2.5; ctx.stroke();
     });
     spots.forEach(o => {
       ctx.beginPath(); ctx.arc(o.x, o.y, o.temple ? 12 : 9, 0, Math.PI * 2); ctx.fillStyle = o.temple ? '#d1301f' : '#f0a23a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
     });
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
-    spots.forEach(o => {
-      ctx.font = o.font; ctx.lineWidth = 9; ctx.strokeStyle = '#fff'; ctx.strokeText(o.text, o.lx + 4, o.ly + LH / 2 + 1);
-      ctx.fillStyle = o.temple ? '#b3211a' : '#1d2b3a'; ctx.fillText(o.text, o.lx + 4, o.ly + LH / 2 + 1);
+    placed.forEach(o => {
+      ctx.font = o.font; ctx.lineWidth = 9; ctx.strokeStyle = '#fff'; ctx.strokeText(o.text, o.xText, o.yText);
+      ctx.fillStyle = o.temple ? '#b3211a' : '#1d2b3a'; ctx.fillText(o.text, o.xText, o.yText);
     });
     ctx.restore();
     ctx.font = `400 16px ${FONT}`; ctx.fillStyle = '#6b5446'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
     ctx.fillText('© OpenStreetMap, © CARTO', mx + mw - 12, my + mh - 10); ctx.textAlign = 'left';
     if (r.key === 'north') {
       const x = mx + 12, y = my + mh - 32;
-      ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 188, 26);
+      ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 376, 26);
       ctx.font = `700 16px ${FONT}`;
-      [[NORTH_COLORS.baisha, '白沙'], [NORTH_COLORS.xiyu, '西嶼']].forEach(([color, label], i) => {
+      Object.values(NORTH_DISTRICTS).forEach(({ color, label }, i) => {
         const left = x + 8 + 94 * i;
         ctx.fillStyle = color; ctx.fillRect(left, y + 11, 24, 4);
         ctx.fillStyle = '#2a1a12'; ctx.fillText(label, left + 30, y + 19);
@@ -1380,7 +1495,8 @@ const RouteImage = (() => {
     const list = temples(r);
     const c = document.createElement('canvas'), ctx = c.getContext('2d');
     ctx.textBaseline = 'middle';
-    const F = mapFrame(stops, road);
+    const labels = routeLabels(ctx, stops, r);
+    const F = mapFrame(labels, road);
     const HEAD = 170, SUB = 76;
     let cols = placeCards(ctx, list, day, F.mh - SUB - PAD);
     /* 卡片比地圖高時加高地圖（多的高度給地圖，不留白） */
@@ -1398,7 +1514,7 @@ const RouteImage = (() => {
     ctx.font = `700 30px ${FONT}`; ctx.fillStyle = '#a8231b'; ctx.fillText(`活動廟宇（${list.length} 間）`, PAD, HEAD + 38);
     ctx.fillStyle = '#f2c46b'; ctx.fillRect(PAD, HEAD + 58, leftW - PAD * 2, 3);
     drawCards(ctx, cols, PAD, HEAD + SUB);
-    await drawMap(ctx, r, stops, road, F, leftW, HEAD);
+    await drawMap(ctx, r, labels, road, F, leftW, HEAD);
     return c;
   }
   async function download(btn, r, day) {
