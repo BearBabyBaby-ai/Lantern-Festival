@@ -55,7 +55,11 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .rcard .nm{font-size:22px;font-weight:900;color:var(--deep)}
 .rcard .th{font-size:16px;font-weight:700;color:var(--muted)}
 .rcard .stat{font-size:14px}
-.rcard .dm{display:block;width:100%;height:auto;border-radius:10px;cursor:zoom-in}
+.route-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink)}
+.route-key span{display:inline-flex;align-items:center;gap:6px}
+.route-key i{width:18px;border-top:4px solid var(--segment);border-radius:2px}
+.map-route-key{position:absolute;bottom:12px;left:12px;z-index:600;background:#fff;padding:7px 10px;border:1px solid var(--line);border-radius:8px;pointer-events:none}
+.rmap.guiding .map-route-key{display:none}
 .sec{display:flex;flex-direction:column}
 .sec h3{margin:0;font-size:14px;font-weight:900;color:var(--deep);padding:6px 0;border-bottom:2px solid var(--gold)}
 .stop{display:flex;align-items:stretch;gap:10px;padding:0;border:0;background:transparent;text-align:left;width:100%;color:inherit}
@@ -163,7 +167,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .mr{display:flex;align-items:center;gap:12px}
 .mr label{flex:none;font-size:16px;font-weight:900;color:#0b3954}
 .mr select{flex:1;min-width:0;height:46px;padding:0 12px;border:1px solid #cfe4ea;border-radius:12px;background:#fff;font-size:16px;font-weight:700;color:var(--ink)}
-.cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .cats button{min-width:0;height:48px;padding:0 4px;border:2px solid var(--bd);border-radius:14px;background:var(--bg);color:var(--fg);font-size:16px;font-weight:900;white-space:nowrap}
 .map-routes{display:flex;flex-direction:column;gap:14px}
 .cats button.on{background:var(--fg);border-color:var(--fg);color:#fff}
@@ -179,7 +183,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .card .tx small.f{color:#7c2d12}
 .more{height:1px}
 .map-wrap{display:flex;flex-direction:column;gap:14px}
-#mapBox{display:none}
+#mapBox,#routeMapBox{display:none}
 /* 集章 */
 #v-stamp{padding:0;max-width:none;height:100%}
 #stampFrame{display:block;width:100%;height:100%;border:0;background:#fff7ec}
@@ -261,14 +265,14 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
   .top nav{display:flex}
   .bnav{display:none}
   .view{padding:20px 24px}
-  #v-map{max-width:none}
+  #v-map,#v-route{max-width:none}
   #v-home{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start;gap:20px}
   #v-home[hidden]{display:none!important}
   #v-home .colL,#v-home .colR{display:flex;flex-direction:column;gap:14px}
   #v-home .colL{position:sticky;top:0}
   .map-wrap{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px;align-items:start}
   .map-side{display:flex;flex-direction:column;gap:12px;height:calc(100vh - 120px);overflow-y:auto;padding-right:4px}
-  #mapBox{display:block;position:sticky;top:0;height:calc(100vh - 120px);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+  #mapBox,#routeMapBox{display:block;position:sticky;top:0;height:calc(100vh - 120px);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
   .tide-days{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
   .forecast-list{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
   .wx-day{grid-template-columns:78px 34px minmax(0,1fr) auto}
@@ -303,9 +307,17 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
           <div class="cats" id="cats"></div>
           <div id="mapEmpty" class="empty" hidden>這個區域目前沒有符合的資料</div>
           <div class="cards" id="cards"></div>
-          <div id="mapRoutes" class="map-routes" hidden></div>
         </div>
         <div id="mapBox"></div>
+      </div>
+    </section>
+    <section class="view" id="v-route" aria-label="路線" hidden>
+      <div class="map-wrap">
+        <div class="map-side">
+          <div class="mr"><label for="routeRegion">區域（鄉市）</label><select id="routeRegion"><option value="">全部區域</option><option>馬公市</option><option>湖西鄉</option><option>白沙鄉</option><option>西嶼鄉</option></select></div>
+          <div class="map-routes" id="routePage"></div>
+        </div>
+        <div id="routeMapBox" aria-label="元宵路線地圖"></div>
       </div>
     </section>
     <section class="view" id="v-stamp" aria-label="集章" hidden></section>
@@ -333,7 +345,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 <div class="sheet" id="sheet" hidden></div>
 <div class="sheet act" id="act" hidden></div>
 <div class="zoom" id="zoom" hidden><img alt=""><button type="button" class="x" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-<div class="rmap" id="rmap" hidden><div class="bar"><b id="rmapTitle"></b><button type="button" id="rmapDl"><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span>下載<i>路線圖</i></span></button><button type="button" id="rmapClose" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="rmap-body"><div id="rmapSide"></div><div id="rmapBox"><div class="g-card" id="gCard" hidden></div></div></div><div class="g-bar" id="gBar" hidden></div></div>
+<div class="rmap" id="rmap" hidden><div class="bar"><b id="rmapTitle"></b><button type="button" id="rmapDl"><svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span>下載<i>路線圖</i></span></button><button type="button" id="rmapClose" aria-label="關閉"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="rmap-body"><div id="rmapSide"></div><div id="rmapBox"><div id="rmapLegend" class="route-key map-route-key" hidden></div><div class="g-card" id="gCard" hidden></div></div></div><div class="g-bar" id="gBar" hidden></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -356,6 +368,7 @@ const GOV_ACT = { '文化局': '2027超級龜龜' };
 const IC = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   map: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  route: '<circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h9a3.5 3.5 0 010 7H8a3.5 3.5 0 000 7h9"/>',
   stamp: '<path d="M9.5 3.5h5v3.2c0 1.6 1.3 2.3 1.3 4.3H8.2c0-2 1.3-2.7 1.3-4.3z"/><rect x="4.5" y="11" width="15" height="4" rx="1.2"/><path d="M4 20.5h16"/>',
   tide: '<path d="M2 10c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6 0M2 15.5c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6 0M2 21c2.5-2 4.5-2 7 0s4.5 2 7 0 4.5-2 6 0"/>',
   nav: '<path d="M3 11 21 3l-8 18-2-8z"/>',
@@ -376,18 +389,19 @@ function checkWindow() {
 
 /* ---------- 分頁 ---------- */
 /* 集章只在手機端；電腦端沒有集章 */
-const TABS = [['home', '首頁'], ['map', '地圖'], ...(IS_PC ? [] : [['stamp', '集章']]), ['tide', '潮汐']];
+const TABS = [['home', '首頁'], ['map', '地圖'], ['route', '路線'], ...(IS_PC ? [] : [['stamp', '集章']]), ['tide', '潮汐']];
 let currentView = 'home';
 const navHtml = () => TABS.map(([k, n]) => `<button type="button" data-v="${k}">${svg(k === 'stamp' ? 'stamp' : k, 22)}<span>${n}</span></button>`).join('');
 $('topNav').innerHTML = navHtml(); $('bNav').innerHTML = navHtml();
 function showView(v, push = true) {
   if (!TABS.some(t => t[0] === v)) v = 'home';
   currentView = v;
-  ['home', 'map', 'stamp', 'tide'].forEach(k => { $('v-' + k).hidden = k !== v; });
+  ['home', 'map', 'route', 'stamp', 'tide'].forEach(k => { $('v-' + k).hidden = k !== v; });
   document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('main').scrollTop = 0;
   if (push) history.pushState({ v }, '');
   if (v === 'map') MapView.show();
+  if (v === 'route') RouteView.show();
   if (v === 'stamp') loadStamp();
   if (v === 'tide') { loadTideData(); if (tideMode === 'forecast') onForecastShown(); if (tideMode === 'wx') Wx.render(); }
 }
@@ -838,7 +852,7 @@ function declutter(boxId) {
 
 /* ---------- 首頁：月曆＋路線 ---------- */
 const ROUTE_ORDER = ['city', 'suburb', 'north', 'east', 'south'];
-/* ---------- 路線面板（首頁底下的路線模式；地圖的「路線」也用同一套） ---------- */
+/* ---------- 路線面板（首頁、路線分頁及全螢幕地圖共用） ---------- */
 function stopsOf(r) {
   /* 新增廟宇：排在指定站之後，不編號 */
   const extra = (typeof EXTRA_TEMPLES !== 'undefined' ? EXTRA_TEMPLES : []).filter(x => x.route === r.key);
@@ -876,6 +890,39 @@ function spotObj(s) {
 }
 /* 路線道路繪製：與澎湖美食推薦相同（沿道路、方向箭頭、編號圖釘） */
 const ROUTE_LINE = { city: '#2252a3', suburb: '#6b4394', north: '#855905', south: '#aa3e23', east: '#08725f' };
+const NORTH_COLORS = { baisha: ROUTE_LINE.north, xiyu: '#176B70' };
+/* 大橋白沙端與西嶼端的經度中點，只用於現有北環道路的換色。 */
+const NORTH_BRIDGE_SPLIT = 119.5515200;
+function routeKey(r) {
+  if (r.key !== 'north') return '';
+  return '<span><i style="--segment:' + NORTH_COLORS.baisha + '"></i>白沙</span>' +
+    '<span><i style="--segment:' + NORTH_COLORS.xiyu + '"></i>西嶼</span>';
+}
+function coloredRoadSections(r, sections) {
+  const color = ROUTE_LINE[r.key] || r.color;
+  if (r.key !== 'north') return sections.map(({ line }) => ({ line, color }));
+  const side = ([, lng]) => lng < NORTH_BRIDGE_SPLIT ? 'xiyu' : 'baisha';
+  const colored = [];
+  for (const { line } of sections) {
+    if (line.length < 2) continue;
+    let part = [line[0]], district = side(line[0]);
+    for (let i = 1; i < line.length; i++) {
+      const p = line[i], next = side(p);
+      if (next !== district) {
+        const prev = line[i - 1];
+        const fraction = (NORTH_BRIDGE_SPLIT - prev[1]) / (p[1] - prev[1]);
+        const cross = [prev[0] + fraction * (p[0] - prev[0]), NORTH_BRIDGE_SPLIT];
+        part.push(cross);
+        colored.push({ line: part, color: NORTH_COLORS[district] });
+        part = [cross];
+        district = next;
+      }
+      part.push(p);
+    }
+    colored.push({ line: part, color: NORTH_COLORS[district] });
+  }
+  return colored;
+}
 const roadCache = new Map(), roadTries = new Map();
 let nextRoadRequest = Promise.resolve();
 const aimenParkingApproach = [23.55632, 119.63788];
@@ -1073,8 +1120,8 @@ function RoadView(map) {
       if (list.length < 2) return;
       const road = roadFor(r, list);
       if (!road) return;
-      const color = ROUTE_LINE[r.key] || r.color, zoom = map.getZoom();
-      for (const { line } of road.sections) {
+      const zoom = map.getZoom();
+      for (const { line, color } of coloredRoadSections(r, road.sections)) {
         L.polyline(line, { color, weight: 5, opacity: .9, interactive: false }).addTo(layer);
         let sinceArrow = 90;
         for (let k = 0; k < line.length - 1; k++) {
@@ -1086,7 +1133,7 @@ function RoadView(map) {
           const deg = Math.round(Math.atan2(pb.x - pa.x, -(pb.y - pa.y)) * 180 / Math.PI);
           const mid = [(line[k][0] + line[k + 1][0]) / 2, (line[k][1] + line[k + 1][1]) / 2];
           L.marker(mid, { interactive: false, keyboard: false, rotateWithView: true, icon: L.divIcon({ className: 'route-arrow', iconSize: [18, 18],
-            html: '<svg viewBox="0 0 24 24" style="transform:rotate(' + deg + 'deg)" aria-hidden="true"><path d="M12 1.5 20 20 12 15.5 4 20Z"/></svg>' }) }).addTo(layer);
+            html: '<svg viewBox="0 0 24 24" style="transform:rotate(' + deg + 'deg);stroke:' + (r.key === 'north' ? color : '#0b3954') + '" aria-hidden="true"><path d="M12 1.5 20 20 12 15.5 4 20Z"/></svg>' }) }).addTo(layer);
         }
       }
     },
@@ -1113,6 +1160,9 @@ let rmap = null, rlayer = null, rroad = null, rside = null, rday = '', rmarks = 
 /* 路線地圖：左邊路線點位資訊（含路線下拉選單），右邊沿實際道路的路線地圖 */
 function drawRouteMap(r, day) {
   $('rmapTitle').textContent = r.name + '・路線地圖';
+  const legend = routeKey(r);
+  $('rmapLegend').innerHTML = legend;
+  $('rmapLegend').hidden = !legend;
   rcur = r;
   if (rlayer) rlayer.remove();
   rlayer = L.layerGroup().addTo(rmap);
@@ -1244,10 +1294,9 @@ const RouteImage = (() => {
     ctx.fillStyle = '#cfe3ea'; ctx.fillRect(mx, my, mw, mh);
     (await Promise.all(jobs)).forEach(({ im, tx, ty }) => { if (im) ctx.drawImage(im, mx + tx * ts - ox, my + ty * ts - oy, ts + .5, ts + .5); });
     /* 路線＋方向箭頭 */
-    const color = ROUTE_LINE[r.key] || r.color || '#2252a3';
     const rpts = [];
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    road.sections.forEach(({ line }) => {
+    coloredRoadSections(r, road.sections).forEach(({ line, color }) => {
       const q = line.map(toXY);
       for (let k = 0; k < q.length - 1; k++) { const n = Math.ceil(Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]) / 14); for (let m = 0; m < n; m++) rpts.push([q[k][0] + (q[k + 1][0] - q[k][0]) * m / n, q[k][1] + (q[k + 1][1] - q[k][1]) * m / n]); }
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 12; ctx.globalAlpha = .8; ctx.beginPath(); q.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
@@ -1311,6 +1360,16 @@ const RouteImage = (() => {
     ctx.restore();
     ctx.font = `400 16px ${FONT}`; ctx.fillStyle = '#6b5446'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
     ctx.fillText('© OpenStreetMap, © CARTO', mx + mw - 12, my + mh - 10); ctx.textAlign = 'left';
+    if (r.key === 'north') {
+      const x = mx + 12, y = my + mh - 32;
+      ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 188, 26);
+      ctx.font = `700 16px ${FONT}`;
+      [[NORTH_COLORS.baisha, '白沙'], [NORTH_COLORS.xiyu, '西嶼']].forEach(([color, label], i) => {
+        const left = x + 8 + 94 * i;
+        ctx.fillStyle = color; ctx.fillRect(left, y + 11, 24, 4);
+        ctx.fillStyle = '#2a1a12'; ctx.fillText(label, left + 30, y + 19);
+      });
+    }
   }
   async function make(r, day) {
     const stops = routeStops(r), wp = stops.flatMap(item => [item, ...(item.returnVia || [])]);
@@ -1591,9 +1650,11 @@ function RoutePanel(boxId, opts) {
       const pic = t ? t.pic : stopView(s).pic;
       return `<button type="button" class="stop${hot ? ' hot' : ''}" data-stop="${esc(s.name)}" data-t="${esc(s.tk || '')}"><span class="rail"><i></i><span class="no">${no}</span><i></i></span><span class="body"><span class="txt"><b>${esc(s.name)}</b>${t && t.theme ? `<span class="theme">${esc(t.theme)}</span>` : ''}${sub ? `<span>${esc(sub)}</span>` : ''}${t ? routeActs(t, day).map(x => `<em class="act-link" data-act="${esc(t.key)}|${x.act}">${esc([x.date, x.text].filter(Boolean).join(' '))}${x.live ? `<i class="live">${esc(x.live)}</i>` : ''}</em>`).join('') : ''}</span>${pic ? `<img src="${esc(picUrl(pic, 240))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span></button>`;
     }).join('')}</div>`).join('');
+    const legend = routeKey(r);
     box.style.setProperty('--rc', r.color);
     box.innerHTML = `<div class="rsel-row"><label for="${sel}">元宵路線</label><select id="${sel}" data-rsel>${list.map(x => `<option value="${x.r.key}"${x.r.key === route ? ' selected' : ''}>${esc(x.r.name)}（${x.n} 間活動廟宇）</option>`).join('')}</select></div>
-      <div class="rcard"><div style="display:flex;flex-direction:column;gap:4px"><span style="display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px"><span class="nm">${esc(r.name)}</span><span class="dm-link" data-zoom="${esc(r.dm)}">查看2027超級龜龜路線圖</span></span><span class="th">${esc(r.theme)}</span><span class="stat">${total} 站・${cur.n} 間活動廟宇</span></div>
+      <div class="rcard"><div style="display:flex;flex-direction:column;gap:4px"><span class="nm">${esc(r.name)}</span><span class="th">${esc(r.theme)}</span><span class="stat">${total} 站・${cur.n} 間活動廟宇</span></div>
+      ${legend ? `<div class="route-key">${legend}</div>` : ''}
       ${secs}
       <div class="r-btns"><button type="button" class="btn-line" data-routemap>${svg('map', 16)}路線地圖</button><button type="button" class="btn-line" data-routedl><svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg><span>下載路線圖</span></button></div></div>`;
     if (opts.onShow) opts.onShow(r, day);
@@ -1610,8 +1671,6 @@ function RoutePanel(boxId, opts) {
       if (s) openSheet(spotObj(s), day);
       return;
     }
-    const z = e.target.closest('[data-zoom]');
-    if (z) { $('zoom').querySelector('img').src = z.dataset.zoom; $('zoom').hidden = false; history.pushState({ v: currentView, layer: 'zoom' }, ''); return; }
     if (e.target.closest('[data-routemap]')) openRouteMap(ROUTES.find(x => x.key === route), day);
     const dl = e.target.closest('[data-routedl]');
     if (dl) RouteImage.download(dl, ROUTES.find(x => x.key === route), day);
@@ -1684,10 +1743,8 @@ const MapView = (() => {
     { k: 'spot', n: '景點', fg: '#0369A1', bg: '#E6F3FB', bd: '#A9D3EE', pic: 'assets/cat_spot.jpg' },
     { k: 'temple', n: '廟宇', fg: '#9333EA', bg: '#F7EBFE', bd: '#DDB8F5', pic: 'assets/cat_temple.jpg' }];
   const data = { food: [], spot: [], temple: [] };
-  let loaded = false, on = ['route'], region = '', q = '', items = [], shown = 0, io = null, map = null, layer = null, road = null;
-  /* 第四個按鈕「路線」：五大路線，顯示照首頁底下的路線模式；有選區域（鄉市）只列經過該區域的路線 */
-  $('cats').innerHTML = CATS.map(c => `<button type="button" data-cat="${c.k}" style="--fg:${c.fg};--bg:${c.bg};--bd:${c.bd}">${c.n}</button>`).join('')
-    + '<button type="button" data-cat="route" style="--fg:#a8231b;--bg:#fdecea;--bd:#f2b8b2">路線</button>';
+  let loaded = false, category = '', region = '', q = '', items = [], shown = 0, io = null, map = null, layer = null;
+  $('cats').innerHTML = CATS.map(c => `<button type="button" data-cat="${c.k}" aria-pressed="false" style="--fg:${c.fg};--bg:${c.bg};--bd:${c.bd}">${c.n}</button>`).join('');
   function build(k, r) {
     if (k === 'temple') return r;
     if (k === 'spot') {
@@ -1704,7 +1761,8 @@ const MapView = (() => {
   function setData(k, list) {
     const all = list.map(r => build(k, r));
     if (k === 'spot') { Object.keys(SPOTS).forEach(x => delete SPOTS[x]); all.forEach(o => { if (o && !SPOTS[o.name + '@' + o.vil]) SPOTS[o.name + '@' + o.vil] = o; }); Home.render(); }
-    data[k] = all.filter(keepPlace); if (currentView === 'map') render();
+    data[k] = all.filter(keepPlace);
+    refreshMapData();
   }
   async function load() {
     if (loaded) return; loaded = true;
@@ -1713,13 +1771,41 @@ const MapView = (() => {
         Object.keys(GOVS).forEach(x => delete GOVS[x]);
         rows.forEach(r => { const name = clean(r['名稱']); if (!name) return; const town = clean(r['區域(鄉市)']), vil = clean(r['區域(村里)']), k = name + '@' + vil;
           if (!GOVS[k]) GOVS[k] = { kind: 'spot', name, town, vil, addr: clean(r['地址']), desc: clean(r['簡易說明']), lat: num(r.Latitude), lng: num(r.Longitude), pic: driveId(r['圖資來源']), mapUrl: clean(r['完整網址']) || clean(r['短網址']) }; });
-        Home.render(); if (currentView === 'map') render();
+        Home.render(); refreshMapData();
       }).catch(() => { })]);
   }
   const catOf = o => CATS.find(c => c.k === o.kind);
+  function refreshMapData() {
+    if (currentView === 'map') render();
+    if (currentView === 'route') RouteView.render();
+  }
+  function routeSearchPlaces() {
+    const aliases = new Map(), extra = new Map();
+    for (const route of ROUTE_LIST()) for (const section of stopsOf(route)) for (const stop of section.stops) {
+      const place = stop.tk ? TEMPLES[stop.tk] : SPOTS[stop.sk];
+      if (place) {
+        if (!aliases.has(place)) aliases.set(place, new Set());
+        aliases.get(place).add(stop.name);
+        continue;
+      }
+      if (stop.tk || (!GOVS[stop.sk] && (stop.lat == null || stop.lng == null))) continue;
+      const gov = GOVS[stop.sk];
+      const entry = { ...spotObj(stop), town: gov?.town || '', vil: gov?.vil || '', tag: '景點' };
+      if (keepPlace(entry)) extra.set(stop.sk || [entry.name, entry.lat, entry.lng].join('@'), entry);
+    }
+    return { aliases, extra: [...extra.values()] };
+  }
   function filtered() {
-    const ks = on.length ? on : CATS.map(c => c.k), qq = q.trim().toLowerCase();
-    return ks.flatMap(k => data[k]).filter(o => (!region || o.town === region) && (!qq || [o.name, o.town, o.vil, o.addr, o.meta || '', o.deity || ''].join(' ').toLowerCase().includes(qq) || (o.kind === 'temple' && deityHit(o.deity, q.trim()))));
+    const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const all = CATS.flatMap(c => data[c.k]);
+    const { aliases, extra } = terms.length ? routeSearchPlaces() : { aliases: new Map(), extra: [] };
+    return all.concat(extra).filter(o => {
+      if ((region && o.town !== region) || (category && o.kind !== category)) return false;
+      if (!terms.length) return true;
+      const fields = [o.name, o.town, o.vil, o.addr, o.meta, o.deity, catOf(o).n, ...(aliases.get(o) || [])];
+      const haystack = fields.join(' ').toLowerCase();
+      return terms.every(term => haystack.includes(term) || (o.kind === 'temple' && deityHit(o.deity, term)));
+    });
   }
   function card(o, i) {
     const c = catOf(o);
@@ -1739,50 +1825,21 @@ const MapView = (() => {
       io.observe(box.querySelector('.more'));
     }
   }
-  let routePanel = null;
   function render() {
-    document.querySelectorAll('#cats button').forEach(b => b.classList.toggle('on', on.includes(b.dataset.cat)));
-    const isRoute = on[0] === 'route';
-    $('cards').hidden = isRoute; $('mapRoutes').hidden = !isRoute;
-    if (isRoute) {
-      $('mapEmpty').hidden = true;
-      if (!routePanel) routePanel = RoutePanel('mapRoutes', {
-        day: () => Home.day(),
-        list: d => ROUTE_LIST().filter(r => !region || routeTowns(r).has(region)).map(r => ({ r, n: activeIn(r, d) })),
-        empty: () => '<div class="empty">這個區域目前沒有符合的資料</div>',
-        onShow: (r, d) => routeOnMap(r, d)
-      });
-      routePanel.render();
-      if (!$('mapRoutes').querySelector('.rcard') && layer) layer.remove();
-      return;
-    }
+    document.querySelectorAll('#cats button').forEach(button => {
+      const selected = button.dataset.cat === category;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', selected);
+    });
+    io?.disconnect();
     items = filtered(); shown = 0; $('cards').innerHTML = '';
     $('mapEmpty').hidden = items.length > 0 || !(data.temple.length || data.spot.length || data.food.length);
     more();
     pins();
   }
-  function ensureMap() {
-    if (!map) {
-      map = L.map('mapBox', { preferCanvas: true, minZoom: 9, maxZoom: 20, rotateControl: false }).setView([23.49, 119.555], 10);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=cb1_3qao_1_baf91fd3ee5516cb4c7af7dd', { attribution: '&copy; OpenStreetMap, &copy; CARTO', subdomains: 'abcd', maxZoom: 20 }).addTo(map);
-      map.on('zoomend moveend', () => declutter('mapBox'));
-      road = RoadView(map);
-      road = RoadView(map);
-    }
-  }
-  function routeOnMap(r, d) {
-    if (!IS_WIDE()) return;
-    ensureMap();
-    if (layer) layer.remove();
-    layer = L.layerGroup().addTo(map);
-    road.show(r, layer);
-    const pts = routePins(layer, r, d);
-    setTimeout(() => { map.invalidateSize(); if (pts.length) map.fitBounds(pts, { padding: [30, 30] }); declutter('mapBox'); }, 60);
-  }
   function pins() {
-    if (!IS_WIDE()) return;
-    ensureMap();
-    road.clear();
+    if (!PAGE_MAP_WIDE.matches) return;
+    if (!map) map = makePageMap('mapBox');
     if (layer) layer.remove();
     layer = L.layerGroup().addTo(map);
     const pts = [];
@@ -1791,12 +1848,41 @@ const MapView = (() => {
       pts.push([o.lat, o.lng]);
       L.circleMarker([o.lat, o.lng], { radius: 7, color: '#fff', weight: 2, fillColor: catOf(o).fg, fillOpacity: .95 }).bindTooltip(o.name, { permanent: true, direction: 'right', offset: [8, 0], className: 'pin-name' }).on('click', () => openSheet(o)).addTo(layer);
     });
-    setTimeout(() => { map.invalidateSize(); if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 }); declutter('mapBox'); }, 60);
+    const next = layer;
+    setTimeout(() => {
+      if (layer !== next || currentView !== 'map') return;
+      map.invalidateSize();
+      if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 });
+      declutter('mapBox');
+    }, 60);
   }
-  const IS_WIDE = () => matchMedia('(min-width:821px)').matches;
-  $('cats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (!b) return; const k = b.dataset.cat; /* 預設顯示路線；美食、景點、廟宇點了才顯示，再點一次回到路線 */ on = on.includes(k) ? ['route'] : [k]; render(); });
-  $('mr').addEventListener('change', e => { region = e.target.value; render(); });
-  let qt = null; $('mq').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value; render(); }, 250); });
+  const input = $('mq');
+  let qt = null;
+  function updateQuery() {
+    clearTimeout(qt);
+    qt = null;
+    const next = input.value.trim();
+    if (next && next !== q) category = '';
+    q = next;
+  }
+  function queueQuery() {
+    clearTimeout(qt);
+    qt = setTimeout(() => { updateQuery(); render(); }, 250);
+  }
+  input.addEventListener('input', e => { if (!e.isComposing) queueQuery(); });
+  input.addEventListener('compositionend', queueQuery);
+  $('cats').addEventListener('click', e => {
+    const button = e.target.closest('[data-cat]');
+    if (!button) return;
+    if (qt !== null) updateQuery();
+    category = category === button.dataset.cat ? '' : button.dataset.cat;
+    render();
+  });
+  $('mr').addEventListener('change', e => {
+    if (qt !== null) updateQuery();
+    region = e.target.value;
+    render();
+  });
   $('cards').addEventListener('click', e => { const b = e.target.closest('.card'); if (b) openSheet(items[Number(b.dataset.i)]); });
   function show() { load(); render(); }
   /* 路線站點用：依名稱找景點資料（簡易說明） */
@@ -1804,6 +1890,58 @@ const MapView = (() => {
   function findSpot(name) { const n = normName(name); return data.spot.find(o => normName(o.name) === n) || data.spot.find(o => normName(o.name).includes(n) || n.includes(normName(o.name))); }
   return { setData, show, load, findSpot };
 })();
+
+const PAGE_MAP_WIDE = matchMedia('(min-width:821px)');
+function makePageMap(id) {
+  const map = L.map(id, { preferCanvas: true, minZoom: 9, maxZoom: 20, rotateControl: false }).setView([23.49, 119.555], 10);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=cb1_3qao_1_baf91fd3ee5516cb4c7af7dd', { attribution: '&copy; OpenStreetMap, &copy; CARTO', subdomains: 'abcd', maxZoom: 20 }).addTo(map);
+  map.on('zoomend moveend', () => declutter(id));
+  return map;
+}
+
+/* ---------- 獨立路線分頁 ---------- */
+const RouteView = (() => {
+  const region = $('routeRegion');
+  let map = null, layer = null, road = null;
+  const panel = RoutePanel('routePage', {
+    day: () => Home.day(),
+    list: day => ROUTE_LIST().filter(r => !region.value || routeTowns(r).has(region.value)).map(r => ({ r, n: activeIn(r, day) })),
+    empty: () => '<div class="empty">這個區域目前沒有符合的資料</div>',
+    onShow: draw
+  });
+  function draw(r, day) {
+    if (!PAGE_MAP_WIDE.matches) return;
+    if (!map) {
+      map = makePageMap('routeMapBox');
+      road = RoadView(map);
+    }
+    if (layer) layer.remove();
+    const next = L.layerGroup().addTo(map);
+    layer = next;
+    road.show(r, next);
+    const pts = routePins(next, r, day);
+    setTimeout(() => {
+      if (layer !== next || currentView !== 'route') return;
+      map.invalidateSize();
+      if (pts.length) map.fitBounds(pts, { padding: [30, 30] });
+      declutter('routeMapBox');
+    }, 60);
+  }
+  function render() {
+    panel.render();
+    if (!$('routePage').querySelector('.rcard') && layer) {
+      road.clear();
+      layer.remove();
+      layer = null;
+    }
+  }
+  region.addEventListener('change', render);
+  return { show() { MapView.load(); render(); }, render };
+})();
+PAGE_MAP_WIDE.addEventListener('change', () => {
+  if (currentView === 'map') MapView.show();
+  if (currentView === 'route') RouteView.render();
+});
 
 /* ---------- 集章（元宵集章卡） ---------- */
 function stampRange() { return 200; }
