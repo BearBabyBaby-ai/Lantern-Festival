@@ -58,7 +58,8 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .route-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink)}
 .route-key span{display:inline-flex;align-items:center;gap:6px}
 .route-key i{width:18px;border-top:4px solid var(--segment);border-radius:2px}
-.route-key svg{width:18px;height:18px}
+.route-key .walk-key{color:#16764c}
+.route-key img{width:18px;height:18px}
 .map-route-key{position:absolute;bottom:12px;left:12px;z-index:600;background:#fff;padding:7px 10px;border:1px solid var(--line);border-radius:8px;pointer-events:none}
 .rmap.guiding .map-route-key{display:none}
 .sec{display:flex;flex-direction:column}
@@ -162,7 +163,7 @@ main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scro
 .pin-icon.route-pin .pin-dot{--pin:#0b3954;font-size:11px}
 .route-arrow{background:none;border:none;pointer-events:none}
 .route-arrow svg{width:18px;height:18px;fill:#fff;stroke:#0b3954;stroke-width:2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
-.route-paw svg{display:block;width:100%;height:100%;filter:drop-shadow(0 0 1px #fff)}
+.route-paw img{display:block;width:100%;height:100%;filter:drop-shadow(0 0 1px #16764c) drop-shadow(0 0 1px #fff)}
 .pin.hot{background:var(--gold);border-color:var(--red);color:var(--goldink)}
 /* 地圖 */
 .mq{-webkit-appearance:none;appearance:none;flex:none;height:50px;padding:0 16px;border:1px solid #cfe4ea;border-radius:14px;background:#fff;font-size:16px;color:var(--ink);width:100%}
@@ -894,8 +895,9 @@ function spotObj(s) {
 /* 路線道路繪製：與澎湖美食推薦相同（沿道路、方向箭頭、編號圖釘） */
 const ROUTE_LINE = { city: '#2252a3', suburb: '#6b4394', north: '#855905', south: '#aa3e23', east: '#08725f' };
 const WALK_COLOR = '#16764C';
-const PAW_PATH = 'M12 10.3c2.1 0 2.8 2.6 4.5 4 1.4 1.2 3.2 2.2 3.2 4.4 0 2-1.7 3.3-3.6 3.3-1.6 0-2.7-.9-4.1-.9s-2.5.9-4.1.9c-1.9 0-3.6-1.3-3.6-3.3 0-2.2 1.8-3.2 3.2-4.4 1.7-1.4 2.4-4 4.5-4zM1.3 8.1c1-.8 2.7-.1 3.6 1.5s.8 3.4-.3 4.1c-1.1.7-2.7 0-3.6-1.6-.9-1.5-.8-3.3.3-4zM6 2.9C7.3 2.5 8.7 4 9.2 6s-.1 3.8-1.4 4.1c-1.3.4-2.7-1.1-3.2-3.1S4.7 3.2 6 2.9zM18 2.9c1.3.3 1.9 2.1 1.4 4.1s-1.9 3.5-3.2 3.1c-1.3-.3-1.9-2.1-1.4-4.1s1.9-3.5 3.2-3.1zM22.7 8.1c1.1.7 1.2 2.5.3 4-.9 1.6-2.5 2.3-3.6 1.6-1.1-.7-1.2-2.5-.3-4.1.9-1.6 2.6-2.3 3.6-1.5z';
-const pawSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="' + WALK_COLOR + '" d="' + PAW_PATH + '"/></svg>';
+/* 熊寶桌寵原版熊掌圖樣，現場地圖與匯出共用。 */
+const PAW_IMAGE = 'assets/bear-paw-open-32.png';
+const pawIconHtml = '<img src="' + PAW_IMAGE + '" alt="" draggable="false">';
 function pawLocations(points, spacing, drawn) {
   const positions = [];
   let next = spacing / 2, total = 0;
@@ -957,7 +959,7 @@ function northDistrict([lat, lng]) {
 function routeKey(r) {
   const districts = r.key === 'north' ? Object.values(NORTH_DISTRICTS).map(({ label, color }) =>
     '<span><i style="--segment:' + color + '"></i>' + label + '</span>').join('') : '';
-  return districts + (r.walkAll || r.walks?.length ? '<span>' + pawSvg + '步行</span>' : '');
+  return districts + (r.walks?.length ? '<span class="walk-key">' + pawIconHtml + '步行</span>' : '');
 }
 function northCrossings(a, b) {
   const dy = b[0] - a[0], dx = b[1] - a[1], cuts = [0, 1], eps = 1e-8;
@@ -1084,7 +1086,7 @@ function travelStops(r, stops) {
   const ranges = walkingRanges(r, stops.map(item => item.s));
   return stops.flatMap((item, i) => {
     const walk = ranges.find(range => i > range.start && i <= range.end);
-    const point = { ...item, walking: !!(r.walkAll || walk) };
+    const point = { ...item, walking: !!walk };
     if (!walk?.return || i !== walk.end) return [point];
     const back = walk.return === 'reverse' ? stops.slice(walk.start, i).reverse() : [stops[walk.start]];
     return [point, ...back.map((stop, j) => ({ ...stop, walking: true, revisit: true, parking: j === back.length - 1 }))];
@@ -1188,7 +1190,7 @@ function RoadView(map) {
       const road = roadFor(r, list);
       if (!road) return;
       const zoom = map.getZoom();
-      const pawIcon = L.divIcon({ className: 'route-paw', iconSize: [18, 18], iconAnchor: [9, 9], html: pawSvg });
+      const pawIcon = L.divIcon({ className: 'route-paw', iconSize: [20, 20], iconAnchor: [10, 10], html: pawIconHtml });
       const paws = [];
       for (const { line, color, walking } of coloredRoadSections(r, road.sections)) {
         if (walking) {
@@ -1330,7 +1332,6 @@ function publicationText(route, day) {
   const featured = all.filter(s => route.feat?.includes(s.n));
   if (featured.length) lines.push('', '【精選景點】', ...featured.map(titled));
   lines.push('', '【完整路線】');
-  if (route.walkAll) lines.push('步行段：全程步行');
   for (const walk of walkingRanges(route, all)) {
     const stops = all.slice(walk.start, walk.end + 1);
     const back = walk.return ? ` → 返回${walk.from}${walk.return === 'reverse' ? '（原路折返）' : '取車'}` : '';
@@ -1573,11 +1574,13 @@ const RouteImage = (() => {
     /* 路線＋方向箭頭 */
     const rpts = [];
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    const paws = [], pawPath = new Path2D(PAW_PATH);
+    const paws = [];
+    const pawImage = r.walks?.length ? await loadImg(PAW_IMAGE) : null;
+    if (r.walks?.length && !pawImage) throw new Error('Walking icon unavailable');
     function drawPaw(x, y, size) {
-      ctx.save(); ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24);
-      ctx.fillStyle = WALK_COLOR; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
-      ctx.stroke(pawPath); ctx.fill(pawPath); ctx.restore();
+      ctx.save(); ctx.shadowColor = WALK_COLOR; ctx.shadowBlur = 3;
+      ctx.drawImage(pawImage, x - size / 2, y - size / 2, size, size);
+      ctx.restore();
     }
     coloredRoadSections(r, road.sections).forEach(({ line, color, walking }) => {
       const q = line.map(toXY);
@@ -1619,7 +1622,7 @@ const RouteImage = (() => {
     ctx.font = `400 16px ${FONT}`; ctx.fillStyle = '#6b5446'; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
     ctx.fillText('© OpenStreetMap, © CARTO', mx + mw - 12, my + mh - 10); ctx.textAlign = 'left';
     const keys = r.key === 'north' ? Object.values(NORTH_DISTRICTS) : [];
-    if (r.walkAll || r.walks?.length) keys.push({ color: WALK_COLOR, label: '步行', walking: true });
+    if (r.walks?.length) keys.push({ color: WALK_COLOR, label: '步行', walking: true });
     if (keys.length) {
       const x = mx + 12, y = my + mh - 32;
       ctx.fillStyle = '#fff'; ctx.fillRect(x, y, keys.length * 94, 26);
@@ -1628,7 +1631,7 @@ const RouteImage = (() => {
         const left = x + 8 + 94 * i;
         if (walking) drawPaw(left + 12, y + 13, 20);
         else { ctx.fillStyle = color; ctx.fillRect(left, y + 11, 24, 4); }
-        ctx.fillStyle = '#2a1a12'; ctx.fillText(label, left + 30, y + 19);
+        ctx.fillStyle = walking ? WALK_COLOR : '#2a1a12'; ctx.fillText(label, left + 30, y + 19);
       });
     }
   }
@@ -1684,7 +1687,7 @@ const RouteImage = (() => {
 const Guide = (() => {
   let on = false, r = null, path = null, watch = 0, lock = null, voice = true;
   let first = true, snapped = false, prog = 0, lost = true, offCount = 0, offSaid = false, next = 0, said = new Set(), me = null, last = null;
-  const walking = () => path ? path.segmentAt(prog).walking : !!r?.walkAll;
+  const walking = () => path?.segmentAt(prog).walking || false;
   /* 手機 APP：背景定位（鎖屏也繼續）＋原生語音 */
   const cap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor : null;
   const plug = n => cap ? (cap.registerPlugin ? cap.registerPlugin(n) : cap.Plugins[n]) : null;
@@ -1854,7 +1857,7 @@ const Guide = (() => {
       const st = nextStop();
       if (!st) return;
       /* 預設騎機車：Android 直接開 Google Maps 機車導航；其他裝置開 Google Maps 路線 */
-      const mode = st.walking || r.walkAll ? 'walking' : 'driving';
+      const mode = st.walking ? 'walking' : 'driving';
       if (/Android/i.test(navigator.userAgent)) location.href = `google.navigation:q=${st.point[0]},${st.point[1]}&mode=${mode === 'walking' ? 'w' : 'l'}`;
       else window.open(`https://www.google.com/maps/dir/?api=1&destination=${st.point[0]},${st.point[1]}&travelmode=${mode}`, '_blank');
     }

@@ -1,8 +1,8 @@
-const VERSION = 'lantern-2027-v61';
+const VERSION = 'lantern-2027-v62';
 const SHELL_CACHE = `lantern-shell-${VERSION}`;
 const DATA_CACHE = 'lantern-sheet-data';
 const LIB_CACHE = 'lantern-libs';
-const SHELL = ['./', './index.html', './stamp.html', './data.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './assets/banner.jpg', './assets/bear160.png'];
+const SHELL = ['./', './index.html', './stamp.html', './data.js', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './assets/banner.jpg', './assets/bear160.png', './assets/bear-paw-open-32.png'];
 const LIB_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', event => {
