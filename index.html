@@ -897,28 +897,39 @@ const ROUTE_LINE = { city: '#2252a3', suburb: '#6b4394', north: '#855905', south
 const WALK_COLOR = '#16764C';
 /* 熊寶桌寵原版熊掌圖樣，現場地圖與匯出共用。 */
 const PAW_IMAGE = 'assets/bear-paw-open-32.png';
-const pawIconHtml = '<img src="' + PAW_IMAGE + '" alt="" draggable="false">';
-function pawLocations(points, spacing, drawn) {
+const pawIconHtml = (angle = 0) => '<img src="' + PAW_IMAGE + '" alt="" draggable="false" style="transform:rotate(' + angle + 'rad)">';
+function pawLocations(paths, spacing) {
   const positions = [];
-  let next = spacing / 2, total = 0;
-  for (let i = 1; i < points.length; i++) {
-    const [x, y] = points[i - 1], [bx, by] = points[i], dx = bx - x, dy = by - y;
-    const length = Math.hypot(dx, dy);
-    if (!length) continue;
-    while (next <= length) {
-      positions.push([x + dx * next / length, y + dy * next / length]);
-      next += spacing;
+  for (const points of paths) {
+    const segments = [];
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i - 1], [bx, by] = points[i], dx = bx - x, dy = by - y;
+      const length = Math.hypot(dx, dy);
+      if (!length) continue;
+      segments.push({ x, y, ux: dx / length, uy: dy / length, length });
+      total += length;
     }
-    next -= length;
-    total += length;
+    if (total <= 2) continue;
+    let next = Math.min(spacing, total) / 2;
+    for (const { x, y, ux, uy, length } of segments) {
+      while (next <= length) {
+        const p = { x: x + ux * next, y: y + uy * next, ux, uy };
+        if (!positions.some(q => Math.hypot(q.x - p.x, q.y - p.y) < spacing / 2 &&
+            p.ux * q.ux + p.uy * q.uy >= -.75)) positions.push(p);
+        next += spacing;
+      }
+      next -= length;
+    }
   }
-  if (!positions.length && total > 2) {
-    positions.push(points[Math.floor(points.length / 2)]);
-  }
-  return positions.filter(([x, y]) => {
-    if (drawn.some(([px, py]) => Math.hypot(px - x, py - y) < spacing * .5)) return false;
-    drawn.push([x, y]);
-    return true;
+  return positions.map(p => {
+    const { x, y, ux, uy } = p;
+    /* 同一路徑的相反方向各靠右排，腳印仍沿各自行進方向。 */
+    const shared = positions.some(q => ux * q.ux + uy * q.uy < -.75 &&
+      Math.hypot(q.x - x, q.y - y) <= spacing * .65 &&
+      Math.abs(ux * (q.y - y) - uy * (q.x - x)) < spacing * .24);
+    const offset = shared ? spacing * .36 : 0;
+    return { x: x - uy * offset, y: y + ux * offset, angle: Math.atan2(ux, -uy) };
   });
 }
 const NORTH_DISTRICTS = {
@@ -959,7 +970,7 @@ function northDistrict([lat, lng]) {
 function routeKey(r) {
   const districts = r.key === 'north' ? Object.values(NORTH_DISTRICTS).map(({ label, color }) =>
     '<span><i style="--segment:' + color + '"></i>' + label + '</span>').join('') : '';
-  return districts + (r.walks?.length ? '<span class="walk-key">' + pawIconHtml + '步行</span>' : '');
+  return districts + (r.walks?.length ? '<span class="walk-key">' + pawIconHtml() + '步行</span>' : '');
 }
 function northCrossings(a, b) {
   const dy = b[0] - a[0], dx = b[1] - a[1], cuts = [0, 1], eps = 1e-8;
@@ -1190,14 +1201,10 @@ function RoadView(map) {
       const road = roadFor(r, list);
       if (!road) return;
       const zoom = map.getZoom();
-      const pawIcon = L.divIcon({ className: 'route-paw', iconSize: [20, 20], iconAnchor: [10, 10], html: pawIconHtml });
-      const paws = [];
+      const walkPaths = [];
       for (const { line, color, walking } of coloredRoadSections(r, road.sections)) {
         if (walking) {
-          const points = line.map(ll => { const p = map.project(ll, zoom); return [p.x, p.y]; });
-          for (const p of pawLocations(points, 27, paws)) {
-            L.marker(map.unproject(p, zoom), { interactive: false, keyboard: false, icon: pawIcon }).addTo(layer);
-          }
+          walkPaths.push(line.map(ll => { const p = map.project(ll, zoom); return [p.x, p.y]; }));
           continue;
         }
         L.polyline(line, { color, weight: 5, opacity: .9, interactive: false }).addTo(layer);
@@ -1213,6 +1220,10 @@ function RoadView(map) {
           L.marker(mid, { interactive: false, keyboard: false, rotateWithView: true, icon: L.divIcon({ className: 'route-arrow', iconSize: [18, 18],
             html: '<svg viewBox="0 0 24 24" style="transform:rotate(' + deg + 'deg);stroke:' + (r.key === 'north' ? color : '#0b3954') + '" aria-hidden="true"><path d="M12 1.5 20 20 12 15.5 4 20Z"/></svg>' }) }).addTo(layer);
         }
+      }
+      for (const { x, y, angle } of pawLocations(walkPaths, 27)) {
+        const icon = L.divIcon({ className: 'route-paw', iconSize: [20, 20], iconAnchor: [10, 10], html: pawIconHtml(angle) });
+        L.marker(map.unproject([x, y], zoom), { interactive: false, keyboard: false, rotateWithView: true, icon }).addTo(layer);
       }
     },
     show(route, parent) { r = route; if (layer) layer.remove(); layer = L.layerGroup().addTo(parent); view.draw(); },
@@ -1574,19 +1585,20 @@ const RouteImage = (() => {
     /* 路線＋方向箭頭 */
     const rpts = [];
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    const paws = [];
+    const walkPaths = [];
     const pawImage = r.walks?.length ? await loadImg(PAW_IMAGE) : null;
     if (r.walks?.length && !pawImage) throw new Error('Walking icon unavailable');
-    function drawPaw(x, y, size) {
+    function drawPaw(x, y, size, angle = 0) {
       ctx.save(); ctx.shadowColor = WALK_COLOR; ctx.shadowBlur = 3;
-      ctx.drawImage(pawImage, x - size / 2, y - size / 2, size, size);
+      ctx.translate(x, y); ctx.rotate(angle);
+      ctx.drawImage(pawImage, -size / 2, -size / 2, size, size);
       ctx.restore();
     }
     coloredRoadSections(r, road.sections).forEach(({ line, color, walking }) => {
       const q = line.map(toXY);
       for (let k = 0; k < q.length - 1; k++) { const n = Math.ceil(Math.hypot(q[k + 1][0] - q[k][0], q[k + 1][1] - q[k][1]) / 14); for (let m = 0; m < n; m++) rpts.push([q[k][0] + (q[k + 1][0] - q[k][0]) * m / n, q[k][1] + (q[k + 1][1] - q[k][1]) * m / n]); }
       if (walking) {
-        for (const [x, y] of pawLocations(q, 32, paws)) drawPaw(x, y, 24);
+        walkPaths.push(q);
         return;
       }
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 12; ctx.globalAlpha = .8; ctx.beginPath(); q.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
@@ -1599,6 +1611,7 @@ const RouteImage = (() => {
         ctx.fillStyle = '#fff'; ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-8, -8); ctx.lineTo(-3, 0); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
       }
     });
+    for (const { x, y, angle } of pawLocations(walkPaths, 32)) drawPaw(x, y, 24, angle);
     const spots = labels.map(o => { const [x, y] = toXY(o.point); return { ...o, x, y }; });
     const placed = layoutRouteLabels(spots, rpts, {
       bounds: [mx + 12, my + 12, mx + mw - 12, my + mh - LABEL_BOTTOM],
